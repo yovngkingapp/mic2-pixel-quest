@@ -1,0 +1,27 @@
+# Sistema operativo
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# Editores
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# Temporales
+*.log
+*.tmp
+*.bak
+~$*
+
+# Scripts locales de verificación (no hace falta subirlos)
+check-project.ps1
+pruebamic_v1.html
+generar_bd_mic.py

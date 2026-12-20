@@ -1,0 +1,2022 @@
+// app.js — MIC-II Chibi Pixel Quest (motor completo)
+// Módulo ES limpio. Servidor local: http://localhost:3000/
+
+import {
+  PERSONAJES,
+  NPC_STATE,
+  STATE_TO_SPRITE,
+  getPersonaje,
+  getAllPersonajes
+} from './personajes.js';
+
+import {
+  CASOS,
+  cargarCasos,
+  getCasosByProfesor,
+  shuffleArray
+} from './casos.js';
+
+// ===== ESTADO =====
+const State = {
+  mode: 'area', // 'area' | 'challenge'
+  currentArea: null,
+  currentCase: null,
+  currentPersonaje: null,
+  casosQueue: [],
+  currentIndex: 0,
+  answered: false,
+  score: 0,
+  streak: 0,
+  isTypewriting: false,
+  challengeTimerId: null,
+  challengeDeadline: 0,
+  challengeTimeLimit: 60
+};
+
+// ===== UTILIDADES =====
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const escapeHtml = (t) =>
+  String(t == null ? '' : t)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const escapeCsv = (v) =>
+  '"' + String(v == null ? '' : v).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"';
+
+let audioCtx = null;
+const playBeep = (freq = 440, dur = 80) => {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.connect(g);
+    g.connect(audioCtx.destination);
+    o.frequency.value = freq;
+    o.type = 'square';
+    g.gain.setValueAtTime(0.06, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur / 1000);
+    o.start();
+    o.stop(audioCtx.currentTime + dur / 1000);
+  } catch (e) {}
+};
+
+const showScreen = (id) => {
+  ['screenStart', 'screenProf', 'screenQuestion'].forEach((sid) => {
+    const el = document.getElementById(sid);
+    if (el) el.classList.remove('active');
+  });
+  const target = document.getElementById(id);
+  if (target) target.classList.add('active');
+};
+
+// ===== LOG DE ERRORES EN MEMORIA (se reinicia al recargar/cerrar pestaña) =====
+const ErrorLog = {
+  _entries: [],
+
+  _fmtTime(iso) {
+    try {
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso || '');
+      const p = (n) => String(n).padStart(2, '0');
+      return (
+        `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+        `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+      );
+    } catch {
+      return String(iso || '');
+    }
+  },
+
+  _normalizeEntry(e) {
+    return {
+      timestamp: e.timestamp || '',
+      area: e.area || '',
+      casoId: e.casoId || '',
+      titulo: e.titulo || '',
+      nivel: e.nivel || '',
+      escenario: e.escenario || '',
+      pregunta: e.pregunta || '',
+      opciones: e.opciones || { A: '', B: '', C: '', D: '' },
+      selected: e.selected || '',
+      selectedTexto: e.selectedTexto || '',
+      correcta: e.correcta || '',
+      correctaTexto: e.correctaTexto || '',
+      reason: e.reason || 'incorrecta',
+      explicacion: e.explicacion || ''
+    };
+  },
+
+  _enrich(e) {
+    const norm = this._normalizeEntry(e);
+    const needs =
+      !norm.escenario ||
+      !norm.pregunta ||
+      !norm.explicacion ||
+      !norm.selectedTexto ||
+      !norm.correctaTexto ||
+      !norm.opciones ||
+      !norm.opciones.A;
+    if (!needs) return norm;
+
+    const caso =
+      typeof CASOS !== 'undefined' && Array.isArray(CASOS)
+        ? CASOS.find((c) => c.id === norm.casoId)
+        : null;
+    if (!caso) return norm;
+
+    return {
+      ...norm,
+      escenario: norm.escenario || caso.escenario || '',
+      pregunta: norm.pregunta || caso.pregunta || '',
+      opciones:
+        norm.opciones && norm.opciones.A
+          ? norm.opciones
+          : caso.opciones || { A: '', B: '', C: '', D: '' },
+      selectedTexto:
+        norm.selectedTexto ||
+        (caso.opciones && norm.selected ? caso.opciones[norm.selected] : '') ||
+        '',
+      correctaTexto:
+        norm.correctaTexto ||
+        (caso.opciones && norm.correcta ? caso.opciones[norm.correcta] : '') ||
+        '',
+      explicacion: norm.explicacion || caso.explicacion || ''
+    };
+  },
+
+  load() {
+    return this._entries.slice();
+  },
+
+  add(entry) {
+    this._entries.push(
+      Object.assign({ timestamp: new Date().toISOString() }, entry)
+    );
+    this.updateUI();
+    return this._entries.length;
+  },
+
+  clear() {
+    this._entries = [];
+    this.updateUI();
+  },
+
+  count() {
+    return this._entries.length;
+  },
+
+  // ===== CSV COMPLETO (Excel-friendly) =====
+  downloadCsvExcel() {
+    const log = this.load().map((e) => this._enrich(e));
+    if (!log.length) {
+      alert('No hay errores registrados todavía en esta sesión.');
+      return;
+    }
+
+    const headers = [
+      'Fecha/Hora',
+      'Área',
+      'ID Caso',
+      'Título',
+      'Nivel',
+      'Escenario',
+      'Pregunta',
+      'Opción A',
+      'Opción B',
+      'Opción C',
+      'Opción D',
+      'Tu letra',
+      'Tu texto',
+      'Correcta letra',
+      'Correcta texto',
+      'Motivo',
+      'Explicación'
+    ];
+
+    const rows = log.map((e) => [
+      this._fmtTime(e.timestamp),
+      e.area,
+      e.casoId,
+      e.titulo,
+      e.nivel,
+      e.escenario,
+      e.pregunta,
+      e.opciones && e.opciones.A ? e.opciones.A : '',
+      e.opciones && e.opciones.B ? e.opciones.B : '',
+      e.opciones && e.opciones.C ? e.opciones.C : '',
+      e.opciones && e.opciones.D ? e.opciones.D : '',
+      e.selected,
+      e.selectedTexto,
+      e.correcta,
+      e.correctaTexto,
+      e.reason === 'timeout' ? 'tiempo agotado' : 'respuesta incorrecta',
+      e.explicacion
+    ]);
+
+    const csv =
+      '\uFEFF' +
+      'sep=,\r\n' +
+      [headers, ...rows]
+        .map((row) => row.map(escapeCsv).join(','))
+        .join('\r\n') +
+      '\r\n';
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    a.href = url;
+    a.download = `mic2_errores_${stamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    playBeep(440, 60);
+  },
+
+  // ===== MARKDOWN (para leer/estudiar) =====
+  downloadMarkdown() {
+    const log = this.load().map((e) => this._enrich(e));
+    if (!log.length) {
+      alert('No hay errores registrados todavía en esta sesión.');
+      return;
+    }
+
+    const lines = [];
+    lines.push('# Errores registrados — MIC-II');
+    lines.push('');
+    lines.push(`**Total:** ${log.length} ${log.length === 1 ? 'error' : 'errores'}`);
+    lines.push(`**Exportado:** ${this._fmtTime(new Date().toISOString())}`);
+    lines.push('');
+
+    log.forEach((e, idx) => {
+      lines.push('---');
+      lines.push('');
+      lines.push(`## ${idx + 1}. [${e.casoId}] ${e.titulo || '(sin título)'}`);
+      lines.push('');
+      lines.push(`- **Área:** ${e.area}`);
+      lines.push(`- **Nivel:** ${e.nivel}`);
+      lines.push(`- **Fecha del error:** ${this._fmtTime(e.timestamp)}`);
+      lines.push(
+        `- **Motivo:** ${e.reason === 'timeout' ? '⏰ Tiempo agotado' : '✗ Respuesta incorrecta'}`
+      );
+      lines.push('');
+
+      if (e.escenario) {
+        lines.push('### Escenario');
+        lines.push('');
+        lines.push(e.escenario);
+        lines.push('');
+      }
+
+      if (e.pregunta) {
+        lines.push('### Pregunta');
+        lines.push('');
+        lines.push(e.pregunta);
+        lines.push('');
+      }
+
+      if (
+        e.opciones &&
+        (e.opciones.A || e.opciones.B || e.opciones.C || e.opciones.D)
+      ) {
+        lines.push('### Opciones');
+        lines.push('');
+        ['A', 'B', 'C', 'D'].forEach((k) => {
+          const opt = e.opciones[k];
+          if (!opt) return;
+          const isCorrect = k === e.correcta;
+          const isSelected = k === e.selected;
+          let suffix = '';
+          if (isSelected && isCorrect) suffix = ' ← **MARCASTE** ✓ **CORRECTA**';
+          else if (isSelected) suffix = ' ← **MARCASTE**';
+          else if (isCorrect) suffix = ' ✓ **CORRECTA**';
+          lines.push(`- **${k})** ${opt}${suffix}`);
+        });
+        lines.push('');
+      }
+
+      lines.push('### Respuesta correcta');
+      lines.push('');
+      lines.push(`**${e.correcta})** ${e.correctaTexto || '(texto no disponible)'}`);
+      lines.push('');
+
+      if (e.explicacion) {
+        lines.push('### Explicación');
+        lines.push('');
+        lines.push(e.explicacion);
+        lines.push('');
+      }
+    });
+
+    const md = lines.join('\n');
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    a.href = url;
+    a.download = `mic2_errores_${stamp}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    playBeep(440, 60);
+  },
+
+  downloadBackupJson() {
+    const log = this.load();
+    if (!log.length) {
+      alert('No hay errores registrados todavía en esta sesión.');
+      return;
+    }
+    const blob = new Blob([JSON.stringify(log, null, 2)], {
+      type: 'application/json'
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    a.href = url;
+    a.download = `mic2_errores_backup_${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    playBeep(500, 60);
+  },
+
+  updateUI() {
+    const btn = document.getElementById('errorLogBtn');
+    if (!btn) return;
+    const n = this.count();
+    btn.textContent = `⚠ ERRORES: ${n}`;
+    btn.classList.toggle('has-errors', n > 0);
+  }
+};
+
+function createErrorLogButton() {
+  if (document.getElementById('errorLogBtn')) return;
+
+  // Limpiar restos de versiones antiguas que sí persistían
+  try {
+    localStorage.removeItem('mic2_error_log_v1');
+  } catch {}
+
+  // Estilos inyectados por JS (no dependen de styles.css)
+  const style = document.createElement('style');
+  style.textContent = `
+    .mic2-log-menu {
+      position: fixed !important;
+      right: 16px !important;
+      bottom: 64px !important;
+      z-index: 10000 !important;
+      display: none;
+      flex-direction: column !important;
+      background: #1a1a2e !important;
+      border: 2px solid #444 !important;
+      border-radius: 4px !important;
+      box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.75) !important;
+      min-width: 230px !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+    }
+    .mic2-log-menu.open {
+      display: flex !important;
+    }
+    .mic2-log-menu button {
+      display: block !important;
+      width: 100% !important;
+      padding: 11px 14px !important;
+      background: transparent !important;
+      border: none !important;
+      border-bottom: 1px solid #2a2a3e !important;
+      color: #cfd3e0 !important;
+      font-family: monospace !important;
+      font-size: 12px !important;
+      text-align: left !important;
+      cursor: pointer !important;
+      white-space: nowrap !important;
+      box-sizing: border-box !important;
+    }
+    .mic2-log-menu button:last-child {
+      border-bottom: none !important;
+    }
+    .mic2-log-menu button:hover:not(:disabled) {
+      background: #2a2a3e !important;
+      color: #ffffff !important;
+    }
+    .mic2-log-menu button.danger {
+      color: #e94560 !important;
+    }
+    .mic2-log-menu button.danger:hover:not(:disabled) {
+      background: rgba(233, 69, 96, 0.18) !important;
+      color: #ff8095 !important;
+    }
+    .mic2-log-menu button:disabled {
+      opacity: 0.35 !important;
+      cursor: not-allowed !important;
+    }
+  `;
+  document.head.appendChild(style);
+
+  const btn = document.createElement('button');
+  btn.id = 'errorLogBtn';
+  btn.type = 'button';
+  btn.className = 'error-log-btn';
+  btn.title = 'Ver / exportar errores de esta sesión';
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLogMenu();
+  });
+
+  const menu = document.createElement('div');
+  menu.id = 'errorLogMenu';
+  menu.className = 'mic2-log-menu';
+  menu.innerHTML = `
+    <button type="button" data-action="csv">📊 Descargar CSV (Excel)</button>
+    <button type="button" data-action="md">📝 Descargar Markdown (leer)</button>
+    <button type="button" data-action="json">💾 Backup JSON</button>
+    <button type="button" data-action="clear" class="danger">🗑 Borrar todo</button>
+  `;
+
+  menu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const actionBtn = e.target.closest('button[data-action]');
+    if (!actionBtn || actionBtn.disabled) return;
+    const action = actionBtn.dataset.action;
+    closeLogMenu();
+
+    if (action === 'csv') ErrorLog.downloadCsvExcel();
+    else if (action === 'md') ErrorLog.downloadMarkdown();
+    else if (action === 'json') ErrorLog.downloadBackupJson();
+    else if (action === 'clear') {
+      if (ErrorLog.count() === 0) return;
+      if (confirm('¿Borrar TODOS los errores de esta sesión?')) {
+        ErrorLog.clear();
+        playBeep(300, 100);
+      }
+    }
+  });
+
+  document.body.appendChild(btn);
+  document.body.appendChild(menu);
+
+  document.addEventListener('click', (e) => {
+    if (!menu.classList.contains('open')) return;
+    if (menu.contains(e.target) || btn.contains(e.target)) return;
+    closeLogMenu();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menu.classList.contains('open')) closeLogMenu();
+  });
+
+  ErrorLog.updateUI();
+}
+
+function toggleLogMenu() {
+  const menu = document.getElementById('errorLogMenu');
+  if (!menu) return;
+  const willOpen = !menu.classList.contains('open');
+  menu.classList.toggle('open', willOpen);
+
+  const has = ErrorLog.count() > 0;
+  menu.querySelectorAll('button[data-action]').forEach((b) => {
+    b.disabled = !has;
+  });
+}
+
+function closeLogMenu() {
+  const menu = document.getElementById('errorLogMenu');
+  if (menu) menu.classList.remove('open');
+}
+
+// ===== FULLSCREEN =====
+function setupFullscreen() {
+  if (document.getElementById('fsBtn')) return;
+  const btn = document.createElement('button');
+  btn.id = 'fsBtn';
+  btn.type = 'button';
+  btn.className = 'fullscreen-btn';
+  btn.title = 'Pantalla completa';
+  btn.innerHTML = '⛶';
+  btn.addEventListener('click', toggleFullscreen);
+  document.body.appendChild(btn);
+  document.addEventListener('fullscreenchange', syncFsButton);
+  document.addEventListener('webkitfullscreenchange', syncFsButton);
+  syncFsButton();
+}
+
+async function toggleFullscreen() {
+  try {
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (isFs) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else {
+      const el = document.documentElement;
+      if (el.requestFullscreen) await el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else alert('Tu navegador no soporta pantalla completa. Prueba con F11.');
+    }
+  } catch (err) {
+    console.warn('Fullscreen error:', err);
+  }
+}
+
+function syncFsButton() {
+  const btn = document.getElementById('fsBtn');
+  if (!btn) return;
+  const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  btn.classList.toggle('is-fullscreen', isFs);
+  btn.title = isFs ? 'Salir de pantalla completa' : 'Pantalla completa';
+}
+
+// ===== BOTÓN CHALLENGE =====
+function injectChallengeButton() {
+  if (document.getElementById('btnChallenge')) return;
+  const btnStart = document.getElementById('btnStart');
+  if (!btnStart) return;
+  const btn = document.createElement('button');
+  btn.id = 'btnChallenge';
+  btn.type = 'button';
+  btn.className = 'pixel-btn challenge-btn btn-lg';
+  btn.innerHTML = '⏱ MODO DESAFÍO';
+  btn.title = 'Casos aleatorios de todas las áreas · 60 segundos por caso';
+  btn.addEventListener('click', () => {
+    playBeep(600, 100);
+    startChallengeMode();
+  });
+  btnStart.parentNode.insertBefore(btn, btnStart.nextSibling);
+}
+
+// ===== PILL DE TIEMPO =====
+function injectTimerPill() {
+  if (document.getElementById('hudTimerPill')) return;
+  const hud = document.querySelector('.hud-inline');
+  if (!hud) return;
+  const pill = document.createElement('div');
+  pill.id = 'hudTimerPill';
+  pill.className = 'hud-pill timer-pill';
+  pill.style.display = 'none';
+  pill.innerHTML = '⏱ <span id="hudTimer">60</span>s';
+  hud.insertBefore(pill, hud.firstChild);
+}
+
+// ===== FIX SCROLL =====
+function installWheelForwarder() {
+  const isScrollableY = (el) => {
+    if (!el) return false;
+    const cs = getComputedStyle(el);
+    const oy = cs.overflowY;
+    return (
+      (oy === 'auto' || oy === 'scroll' || oy === 'overlay') &&
+      el.scrollHeight > el.clientHeight + 1
+    );
+  };
+
+  const canScrollInDir = (el, dy) => {
+    if (!el) return false;
+    if (dy > 0) return el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+    if (dy < 0) return el.scrollTop > 1;
+    return false;
+  };
+
+  document.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.defaultPrevented) return;
+      if (Math.abs(e.deltaY) < 0.1) return;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+
+      const screen = e.target && e.target.closest ? e.target.closest('.screen') : null;
+      if (!screen) return;
+
+      const dy = e.deltaY;
+
+      let inner = null;
+      let node = e.target;
+      while (node && node !== document.body && node !== document.documentElement) {
+        if (isScrollableY(node)) {
+          inner = node;
+          break;
+        }
+        node = node.parentElement;
+      }
+
+      if (inner && canScrollInDir(inner, dy)) return;
+
+      const screenCs = getComputedStyle(screen);
+      const screenIsScrollable =
+        (screenCs.overflowY === 'auto' ||
+          screenCs.overflowY === 'scroll' ||
+          screenCs.overflowY === 'overlay') &&
+        screen.scrollHeight > screen.clientHeight + 1;
+
+      const main = screenIsScrollable
+        ? screen
+        : document.scrollingElement || document.documentElement || document.body;
+
+      if (canScrollInDir(main, dy)) {
+        e.preventDefault();
+        main.scrollTop += dy;
+      }
+    },
+    { passive: false }
+  );
+}
+
+// ===== SPRITE PROCESSOR =====
+class SpriteProcessor {
+  constructor() {
+    this.canvas = document.createElement('canvas');
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+    this.spriteCache = new Map();
+  }
+  loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error(`Error cargando ${src}`));
+      img.src = src;
+    });
+  }
+  removeWhiteBackground(imageData, tolerance = 234) {
+    const { data, width, height } = imageData;
+    const visited = new Uint8Array(width * height);
+    const isBackground = new Uint8Array(width * height);
+    const queue = [];
+    const isWhite = (x, y) => {
+      const idx = (y * width + x) * 4;
+      return data[idx] > tolerance && data[idx + 1] > tolerance && data[idx + 2] > tolerance;
+    };
+    for (const [x, y] of [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]]) {
+      if (isWhite(x, y)) queue.push([x, y]);
+    }
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (queue.length) {
+      const [x, y] = queue.pop();
+      const pos = y * width + x;
+      if (visited[pos]) continue;
+      visited[pos] = 1;
+      if (!isWhite(x, y)) continue;
+      isBackground[pos] = 1;
+      for (const [dx, dy] of dirs) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && nx < width && ny >= 0 && ny < height && !visited[ny * width + nx]) {
+          queue.push([nx, ny]);
+        }
+      }
+    }
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const pos = y * width + x;
+        if (!isBackground[pos]) continue;
+        const idx = pos * 4;
+        let bR = 0, bG = 0, bB = 0, bN = 0;
+        for (const [dx, dy] of dirs) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+            const nPos = ny * width + nx;
+            if (!isBackground[nPos]) {
+              const nIdx = nPos * 4;
+              bR += data[nIdx]; bG += data[nIdx + 1]; bB += data[nIdx + 2]; bN++;
+            }
+          }
+        }
+        if (bN > 0) {
+          data[idx] = Math.round(bR / bN);
+          data[idx + 1] = Math.round(bG / bN);
+          data[idx + 2] = Math.round(bB / bN);
+          data[idx + 3] = 180;
+        } else {
+          data[idx + 3] = 0;
+        }
+      }
+    }
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const pos = y * width + x;
+        if (isBackground[pos]) continue;
+        let adjBg = false;
+        for (const [dx, dy] of dirs) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && nx < width && ny >= 0 && ny < height && isBackground[ny * width + nx]) {
+            adjBg = true; break;
+          }
+        }
+        if (!adjBg) continue;
+        const idx = pos * 4;
+        const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum > 155) {
+          const lightFactor = Math.min(1, (lum - 155) / 100);
+          const newAlpha = Math.round(255 * (1 - lightFactor * 0.92));
+          data[idx + 3] = Math.min(data[idx + 3], newAlpha);
+        }
+      }
+    }
+    return imageData;
+  }
+  async processSprite(src) {
+    const img = await this.loadImage(src);
+    const maxDim = 512;
+    let { width, height } = img;
+    if (width > maxDim || height > maxDim) {
+      const scale = Math.min(maxDim / width, maxDim / height);
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+    }
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.ctx.clearRect(0, 0, width, height);
+    this.ctx.drawImage(img, 0, 0, width, height);
+    let imageData = this.ctx.getImageData(0, 0, width, height);
+    imageData = this.removeWhiteBackground(imageData);
+    this.ctx.putImageData(imageData, 0, 0);
+    return this.canvas.toDataURL('image/png');
+  }
+  async preloadAll() {
+    const tasks = [];
+    getAllPersonajes().forEach((p) => {
+      Object.entries(p.sprites).forEach(([key, src]) => {
+        tasks.push(
+          this.processSprite(src)
+            .then((dataUrl) => this.spriteCache.set(`${p.id}_${key}`, dataUrl))
+            .catch(() => {})
+        );
+      });
+    });
+    await Promise.all(tasks);
+  }
+  getSprite(key) { return this.spriteCache.get(key); }
+}
+const spriteProcessor = new SpriteProcessor();
+
+// ===== BACKDROPS =====
+const BACKDROP_IMAGES = {
+  clinico:     'assets/sprites/Fondo_Clinico.jpeg',
+  comunitaria: 'assets/sprites/Fondo_Comunitaria.jpeg',
+  educacional: 'assets/sprites/Fondo_Educacional.jpeg',
+  laboral:     'assets/sprites/Fondo_Laboral.jpeg'
+};
+const BACKDROP_FALLBACK = {
+  clinico:     'linear-gradient(180deg, #3d2817 0%, #1a1a2e 100%)',
+  comunitaria: 'linear-gradient(180deg, #3a2010 0%, #0a0505 100%)',
+  educacional: 'linear-gradient(180deg, #5a8a3a 0%, #1a2e1a 100%)',
+  laboral:     'linear-gradient(180deg, #0a1428 0%, #1a1a2e 100%)'
+};
+const _backdropAvailable = {};
+
+async function preloadBackdrops() {
+  const entries = Object.entries(BACKDROP_IMAGES);
+  await Promise.all(
+    entries.map(
+      ([area, src]) =>
+        new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            _backdropAvailable[area] = src;
+            resolve();
+          };
+          img.onerror = () => {
+            const png = src.replace(/\.jpeg$/, '.png');
+            const img2 = new Image();
+            img2.onload = () => {
+              _backdropAvailable[area] = png;
+              resolve();
+            };
+            img2.onerror = () => resolve();
+            img2.src = png;
+          };
+          img.src = src;
+        })
+    )
+  );
+}
+
+function setStageBackdrop(areaId) {
+  const backdrop = document.querySelector('.stage-backdrop');
+  if (!backdrop) return;
+  backdrop.setAttribute('data-area', areaId);
+  backdrop.innerHTML = '';
+  const src = _backdropAvailable[areaId];
+  const fallback = BACKDROP_FALLBACK[areaId] || 'linear-gradient(180deg, #1a1a2e, #0a0a14)';
+  if (src) {
+    backdrop.style.background = `url('${src}') center/cover no-repeat, ${fallback}`;
+  } else {
+    backdrop.style.background = fallback;
+  }
+}
+
+// ===== PARTÍCULAS =====
+class ParticleSystem {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.particles = [];
+    this.w = 0;
+    this.h = 0;
+    this.dirty = false;
+    this.resize();
+  }
+  resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    this.w = Math.max(1, rect.width);
+    this.h = Math.max(1, rect.height);
+    this.canvas.width = Math.floor(this.w * dpr);
+    this.canvas.height = Math.floor(this.h * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  emit(cfg) {
+    const {
+      x, y, count = 1, type = 'sparkle',
+      speed = [30, 110], size = [3, 7], life = [0.5, 1.2],
+      spread = Math.PI * 2, angle = -Math.PI / 2, gravity = 60,
+      colors = ['#f9c74f', '#ffe066', '#ffffff']
+    } = cfg;
+    for (let i = 0; i < count; i++) {
+      const a = angle + (Math.random() - 0.5) * spread;
+      const sp = speed[0] + Math.random() * (speed[1] - speed[0]);
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 4,
+        y: y + (Math.random() - 0.5) * 4,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        g: gravity,
+        life: 0,
+        maxLife: life[0] + Math.random() * (life[1] - life[0]),
+        size: size[0] + Math.random() * (size[1] - size[0]),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        type,
+        rotation: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 8
+      });
+      if (this.particles.length > 250) this.particles.shift();
+    }
+    this.dirty = true;
+  }
+  update(dt) {
+    if (this.particles.length === 0 && !this.dirty) return;
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.w, this.h);
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.vy += p.g * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rotation += p.rotSpeed * dt;
+      const t = p.life / p.maxLife;
+      const alpha = 1 - Math.pow(t, 1.6);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rotation);
+      ctx.fillStyle = p.color;
+      if (p.type === 'sparkle') this.drawStar(ctx, 0, 0, p.size, p.size * 0.38, 4);
+      else if (p.type === 'confetti') ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+      else if (p.type === 'smoke') {
+        const r = p.size * (0.6 + t * 1.6);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.type === 'drop') {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size * 0.5, p.size, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (this.particles.length === 0) this.dirty = false;
+  }
+  drawStar(ctx, cx, cy, outer, inner, points) {
+    ctx.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+      const r = i % 2 === 0 ? outer : inner;
+      const a = (Math.PI * i) / points - Math.PI / 2;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+// ===== NPC VIVO =====
+const MOOD = {
+  CALM: 'calm',
+  FOCUSED: 'focused',
+  HAPPY: 'happy',
+  WORRIED: 'worried',
+  WAITING: 'waiting',
+  CELEBRATING: 'celebrating'
+};
+const SMOKE_CHARACTERS = new Set(['clinico']);
+
+class LivingNPC {
+  constructor(personaje, spriteEl) {
+    this.personaje = personaje;
+    this.spriteEl = spriteEl;
+    this.stage = spriteEl.closest('.sprite-stage') || spriteEl.parentElement;
+
+    this.shadow = document.createElement('div');
+    this.shadow.className = 'sprite-shadow';
+    this.stage.insertBefore(this.shadow, spriteEl);
+
+    this.stack = document.createElement('div');
+    this.stack.className = 'sprite-stack';
+    this.stage.insertBefore(this.stack, spriteEl);
+    this.stack.appendChild(spriteEl);
+
+    spriteEl.style.transform = 'none';
+    spriteEl.style.animation = 'none';
+    spriteEl.classList.add('npc-layer-a');
+    this.layerA = spriteEl;
+
+    this.layerB = document.createElement('img');
+    this.layerB.className = 'npc-sprite-hero npc-layer-b';
+    this.layerB.alt = '';
+    this.stack.appendChild(this.layerB);
+
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'particle-canvas';
+    this.stage.appendChild(this.canvas);
+    this.particles = new ParticleSystem(this.canvas);
+
+    this.currentState = NPC_STATE.IDLE;
+    this.currentSrc = '';
+    this.mood = MOOD.CALM;
+    this.moodUntil = 0;
+    this.energy = 0.7;
+    this.streak = 0;
+    this.isTalking = false;
+    this.optionHover = false;
+    this.lastUserActionAt = performance.now();
+    this.phase = Math.random() * Math.PI * 2;
+    this.lastFrame = performance.now();
+    this.rafId = null;
+    this.ticTimer = null;
+    this.isAnimating = false;
+    this.oneShot = null;
+    this.intro = null;
+    this._fadeTimer = null;
+
+    const now = performance.now();
+    this.nextMicro = {
+      blink: now + 2800 + Math.random() * 4000,
+      glance: now + 5000 + Math.random() * 6000,
+      shift: now + 4000 + Math.random() * 5000,
+      hop: now + 9000 + Math.random() * 8000,
+      smoke: now + 1500 + Math.random() * 2500
+    };
+    this.activeMicro = { blink: 0, glance: 0, shift: 0, hop: 0 };
+    this.glanceDir = Math.random() < 0.5 ? -1 : 1;
+
+    this._onResize = () => this.particles.resize();
+    window.addEventListener('resize', this._onResize);
+  }
+
+  setState(state, statusLabel = null) {
+    this.currentState = state;
+    const spriteKey = STATE_TO_SPRITE[state] || 'base';
+    const cached = spriteProcessor.getSprite(`${this.personaje.id}_${spriteKey}`);
+    const targetSrc = cached || this.personaje.sprites[spriteKey];
+    if (targetSrc && this.currentSrc !== targetSrc) this.crossFadeTo(targetSrc);
+    if (statusLabel) {
+      const el = $('#npcPlateStatus');
+      if (el) el.textContent = statusLabel;
+    }
+  }
+
+  setPersonaje(newPersonaje) {
+    if (!newPersonaje || newPersonaje.id === this.personaje.id) return;
+    if (this._fadeTimer) {
+      clearTimeout(this._fadeTimer);
+      this._fadeTimer = null;
+      this.layerB.classList.remove('visible');
+    }
+    this.personaje = newPersonaje;
+    this.currentSrc = '';
+    const plateName = $('#npcPlateName');
+    if (plateName) plateName.textContent = newPersonaje.nombre;
+    document.documentElement.style.setProperty('--area-color', newPersonaje.color);
+    this.setState(this.currentState);
+    setTimeout(() => this.particles.resize(), 60);
+  }
+
+  crossFadeTo(src) {
+    if (!src || src === this.currentSrc) return;
+    if (this._fadeTimer) {
+      clearTimeout(this._fadeTimer);
+      this._fadeTimer = null;
+      this.layerB.classList.remove('visible');
+    }
+    if (!this.currentSrc) {
+      this.layerA.src = src;
+      this.currentSrc = src;
+      return;
+    }
+    this.layerB.src = src;
+    void this.layerB.offsetWidth;
+    this.layerB.classList.add('visible');
+    this._fadeTimer = setTimeout(() => {
+      this.layerA.src = src;
+      this.currentSrc = src;
+      this.layerB.classList.remove('visible');
+      this._fadeTimer = null;
+    }, 150);
+  }
+
+  start() {
+    if (this.isAnimating) return;
+    this.isAnimating = true;
+    this._lastFrame = performance.now();
+    this.setState(NPC_STATE.IDLE, 'Analizando caso...');
+    this.intro = { start: performance.now(), duration: 550 };
+    this.loop();
+    this.scheduleTics();
+  }
+
+  stop() {
+    this.isAnimating = false;
+    if (this.rafId) cancelAnimationFrame(this.rafId);
+    if (this.ticTimer) clearTimeout(this.ticTimer);
+    if (this._fadeTimer) clearTimeout(this._fadeTimer);
+    this.rafId = null;
+    this.ticTimer = null;
+    this.oneShot = null;
+    this.intro = null;
+    this._fadeTimer = null;
+    window.removeEventListener('resize', this._onResize);
+
+    if (this.shadow && this.shadow.parentNode) this.shadow.parentNode.removeChild(this.shadow);
+    if (this.canvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
+    if (this.stack && this.stack.parentNode) {
+      const stackParent = this.stack.parentNode;
+      if (this.layerA && this.layerA.parentNode === this.stack) {
+        stackParent.insertBefore(this.layerA, this.stack);
+      }
+      stackParent.removeChild(this.stack);
+    }
+    if (this.layerA) {
+      this.layerA.classList.remove('npc-layer-a');
+      this.layerA.style.transform = '';
+      this.layerA.style.animation = '';
+      this.layerA.style.opacity = '';
+    }
+  }
+
+  reactCorrect() {
+    this.mood = MOOD.HAPPY;
+    this.moodUntil = performance.now() + 1200;
+    this.energy = Math.min(1, this.energy + 0.25);
+    this.lastUserActionAt = performance.now();
+    this.setState(NPC_STATE.HAPPY, '¡Excelente criterio técnico!');
+    this.playJump();
+    this.flash('green');
+    this.spawnSparkles();
+  }
+
+  reactIncorrect() {
+    this.mood = MOOD.WORRIED;
+    this.moodUntil = performance.now() + 1400;
+    this.energy = Math.max(0.2, this.energy - 0.2);
+    this.lastUserActionAt = performance.now();
+    this.setState(NPC_STATE.WORRIED, 'Revisemos este punto clave...');
+    this.playShake();
+    this.flash('red');
+    this.spawnDrops();
+  }
+
+  reactStreak(count) {
+    this.streak = count;
+    if (count >= 3) {
+      this.mood = MOOD.CELEBRATING;
+      this.moodUntil = performance.now() + 1500;
+      this.playJump(true);
+      this.spawnConfetti();
+      this.stack.classList.add('streak-glow');
+    }
+    if (count >= 5) this.spawnFire();
+  }
+
+  reactNextCase() {
+    this.lastUserActionAt = performance.now();
+    this.energy = Math.min(1, this.energy + 0.08);
+    this.stack.classList.remove('streak-glow');
+    this.oneShot = null;
+    this.activeMicro.blink = 0.01;
+  }
+
+  reactHoverOption(isHover) {
+    this.optionHover = isHover;
+    if (isHover) {
+      this.lastUserActionAt = performance.now();
+      this.energy = Math.min(1, this.energy + 0.04);
+    }
+  }
+
+  setTalking(isTalking) {
+    this.isTalking = isTalking;
+    if (isTalking) this.setState(NPC_STATE.TALKING);
+  }
+
+  flash(color) {
+    const cls = color === 'red' ? 'flash-red' : 'flash-green';
+    this.stack.classList.remove('flash-red', 'flash-green');
+    void this.stack.offsetWidth;
+    this.stack.classList.add(cls);
+    setTimeout(() => this.stack.classList.remove(cls), 500);
+  }
+
+  playJump(celebrate = false) {
+    const cfg = this.personaje.personalidad.saltoAcierto || {
+      y: -16, scaleY: 1.05, duracion: 420
+    };
+    this.oneShot = {
+      type: 'jump',
+      start: performance.now(),
+      duracion: cfg.duracion * (celebrate ? 1.5 : 1),
+      y: cfg.y * (celebrate ? 1.4 : 1),
+      scaleY: cfg.scaleY + (celebrate ? 0.03 : 0)
+    };
+  }
+
+  playShake() {
+    const cfg = this.personaje.personalidad.sacudidaError || {
+      amplitud: 9, duracion: 480, amortiguacion: 0.8
+    };
+    this.oneShot = {
+      type: 'shake',
+      start: performance.now(),
+      duracion: cfg.duracion,
+      amplitud: cfg.amplitud,
+      amortiguacion: cfg.amortiguacion
+    };
+  }
+
+  getSpriteCenter() {
+    const sr = this.stack.getBoundingClientRect();
+    const cr = this.canvas.getBoundingClientRect();
+    return {
+      x: sr.left + sr.width / 2 - cr.left,
+      y: sr.top + sr.height / 2 - cr.top
+    };
+  }
+
+  spawnSparkles() {
+    const c = this.getSpriteCenter();
+    this.particles.emit({
+      x: c.x, y: c.y, count: 18, type: 'sparkle',
+      speed: [50, 130], size: [3, 7], life: [0.6, 1.1],
+      colors: ['#f9c74f', '#ffe066', '#ffffff', '#00bfa5']
+    });
+  }
+  spawnConfetti() {
+    const c = this.getSpriteCenter();
+    this.particles.emit({
+      x: c.x, y: c.y - 20, count: 30, type: 'confetti',
+      speed: [80, 180], size: [5, 10], life: [1.0, 1.8],
+      spread: Math.PI * 1.2, angle: -Math.PI / 2, gravity: 100,
+      colors: ['#f9c74f', '#e94560', '#00bfa5', '#9400D3', '#ffffff']
+    });
+  }
+  spawnDrops() {
+    const c = this.getSpriteCenter();
+    this.particles.emit({
+      x: c.x, y: c.y - 10, count: 10, type: 'drop',
+      speed: [40, 100], size: [3, 5], life: [0.7, 1.2],
+      spread: Math.PI * 0.8, angle: -Math.PI / 2, gravity: 260,
+      colors: ['#e94560', '#ff6b6b', '#ffaaaa']
+    });
+  }
+  spawnFire() {
+    const c = this.getSpriteCenter();
+    this.particles.emit({
+      x: c.x, y: c.y + 20, count: 24, type: 'ember',
+      speed: [50, 120], size: [3, 6], life: [0.8, 1.4],
+      spread: Math.PI * 0.4, angle: -Math.PI / 2, gravity: -30,
+      colors: ['#ff6b1a', '#ffb800', '#ffe066']
+    });
+  }
+  spawnSmoke() {
+    const sr = this.stack.getBoundingClientRect();
+    const cr = this.canvas.getBoundingClientRect();
+    const x = sr.left + sr.width * 0.78 - cr.left;
+    const y = sr.top + sr.height * 0.32 - cr.top;
+    this.particles.emit({
+      x, y, count: 3, type: 'smoke',
+      speed: [8, 22], size: [6, 12], life: [1.6, 2.6],
+      spread: Math.PI * 0.15, angle: -Math.PI / 2, gravity: -12,
+      colors: ['rgba(200,200,220,0.55)', 'rgba(180,180,200,0.4)']
+    });
+  }
+
+  updateMicroBehaviors(now) {
+    const next = this.nextMicro;
+    const active = this.activeMicro;
+    if (now > next.blink && active.blink === 0) {
+      active.blink = 0.01;
+      next.blink = now + 3000 + Math.random() * 4500;
+    }
+    if (now > next.glance && active.glance === 0) {
+      active.glance = 0.01;
+      this.glanceDir = Math.random() < 0.5 ? -1 : 1;
+      next.glance = now + 5000 + Math.random() * 6000;
+    }
+    if (now > next.shift && active.shift === 0) {
+      active.shift = 0.01;
+      next.shift = now + 5000 + Math.random() * 5000;
+    }
+    if (now > next.hop && active.hop === 0 && this.mood === MOOD.CALM) {
+      active.hop = 0.01;
+      next.hop = now + 10000 + Math.random() * 9000;
+    }
+    if (now > next.smoke && SMOKE_CHARACTERS.has(this.personaje.id) && this.mood !== MOOD.WORRIED) {
+      this.spawnSmoke();
+      next.smoke = now + 2200 + Math.random() * 1800;
+    }
+  }
+
+  scheduleTics() {
+    if (!this.isAnimating) return;
+    this.ticTimer = setTimeout(() => {
+      if (this.currentState === NPC_STATE.IDLE && !State.answered) {
+        this.setState(NPC_STATE.THINKING, 'Evaluando criterios...');
+        setTimeout(() => {
+          if (this.currentState === NPC_STATE.THINKING && !State.answered) {
+            this.setState(NPC_STATE.IDLE, 'Esperando tu decisión...');
+          }
+        }, 1100);
+      }
+      this.scheduleTics();
+    }, 3200 + Math.random() * 2600);
+  }
+
+  loop = () => {
+    if (!this.isAnimating) return;
+    const now = performance.now();
+    let dt = (now - this.lastFrame) / 1000;
+    if (dt > 0.1) dt = 0.1;
+    this.lastFrame = now;
+
+    const sinceAction = now - this.lastUserActionAt;
+    if (sinceAction > 6000) this.energy = Math.max(0.25, this.energy - dt * 0.05);
+    if (sinceAction > 12000 && this.mood === MOOD.CALM) this.mood = MOOD.WAITING;
+    else if (this.mood === MOOD.WAITING && sinceAction < 5000) this.mood = MOOD.CALM;
+
+    if (
+      (this.mood === MOOD.HAPPY ||
+        this.mood === MOOD.WORRIED ||
+        this.mood === MOOD.CELEBRATING) &&
+      now > this.moodUntil
+    ) {
+      this.mood = MOOD.CALM;
+    }
+
+    this.phase += dt * (1.1 + this.energy * 0.9 + (this.mood === MOOD.CELEBRATING ? 1.5 : 0));
+
+    const rawBreathe =
+      Math.sin(this.phase) * 0.55 +
+      Math.sin(this.phase * 0.73 + 1.2) * 0.3 +
+      Math.sin(this.phase * 1.31) * 0.15;
+    const breathe = rawBreathe > 0 ? Math.pow(rawBreathe, 0.85) : -Math.pow(-rawBreathe, 1.15);
+
+    const { idleAmplitud, squashStretch } = this.personaje.personalidad;
+    let extraX = 0, extraY = 0;
+    let floatY = breathe * idleAmplitud * 0.28;
+    let scaleY = 1 + breathe * squashStretch * 3.0;
+    let scaleX = 1 / scaleY;
+    let rotDeg = Math.sin(this.phase * 0.35) * 1.3;
+
+    if (this.mood === MOOD.HAPPY) {
+      floatY -= 2;
+      scaleY += 0.02;
+    } else if (this.mood === MOOD.WORRIED) {
+      floatY += 3;
+      rotDeg += Math.sin(this.phase * 2) * 0.6;
+    } else if (this.mood === MOOD.CELEBRATING) {
+      floatY -= Math.abs(Math.sin(this.phase * 3)) * 4;
+    } else if (this.mood === MOOD.WAITING) {
+      extraX += Math.sin(now / 300) * 2;
+      rotDeg += Math.sin(now / 400) * 1;
+    }
+
+    if (this.optionHover) {
+      rotDeg += 1.6;
+      extraX += 1.5;
+    }
+
+    this.updateMicroBehaviors(now);
+
+    if (this.activeMicro.blink > 0) {
+      const p = this.activeMicro.blink;
+      const curve = Math.sin(p * Math.PI);
+      scaleY *= 1 - curve * 0.06;
+      scaleX /= 1 - curve * 0.06;
+      this.activeMicro.blink = Math.min(1, p + dt * 8);
+      if (this.activeMicro.blink >= 1) this.activeMicro.blink = 0;
+    }
+    if (this.activeMicro.glance > 0) {
+      const p = this.activeMicro.glance;
+      const curve = Math.sin(p * Math.PI);
+      rotDeg += this.glanceDir * curve * 3.5;
+      extraX += this.glanceDir * curve * 2;
+      this.activeMicro.glance = Math.min(1, p + dt * 2.5);
+      if (this.activeMicro.glance >= 1) this.activeMicro.glance = 0;
+    }
+    if (this.activeMicro.shift > 0) {
+      const p = this.activeMicro.shift;
+      const curve = Math.sin(p * Math.PI);
+      extraX += Math.sin(p * Math.PI * 2) * 5 * curve;
+      rotDeg += Math.sin(p * Math.PI * 2) * 1.2 * curve;
+      this.activeMicro.shift = Math.min(1, p + dt * 1.2);
+      if (this.activeMicro.shift >= 1) this.activeMicro.shift = 0;
+    }
+    if (this.activeMicro.hop > 0) {
+      const p = this.activeMicro.hop;
+      const curve = Math.sin(p * Math.PI);
+      extraY -= curve * 9;
+      scaleY *= 1 + curve * 0.03;
+      this.activeMicro.hop = Math.min(1, p + dt * 3);
+      if (this.activeMicro.hop >= 1) this.activeMicro.hop = 0;
+    }
+
+    if (this.isTalking) {
+      const talkPhase = (now / 1000) * 12;
+      const bob = Math.abs(Math.sin(talkPhase));
+      floatY += bob * 1.5;
+      scaleY += bob * 0.008;
+    }
+
+    if (this.intro) {
+      const t = (now - this.intro.start) / this.intro.duration;
+      if (t >= 1) this.intro = null;
+      else {
+        const c1 = 1.70158, c3 = c1 + 1;
+        const eased = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+        const factor = 0.3 + 0.7 * eased;
+        scaleX *= factor;
+        scaleY *= factor;
+        extraY += (1 - eased) * 40;
+      }
+    }
+
+    if (this.oneShot) {
+      const elapsed = now - this.oneShot.start;
+      const t = elapsed / this.oneShot.duracion;
+      if (t >= 1) this.oneShot = null;
+      else if (this.oneShot.type === 'jump') {
+        const T = this.oneShot;
+        if (t < 0.12) {
+          const a = t / 0.12;
+          scaleY *= 1 - 0.09 * a;
+          extraY += 2 * a;
+        } else if (t < 0.88) {
+          const air = (t - 0.12) / 0.76;
+          const curve = Math.sin(air * Math.PI);
+          extraY += T.y * curve;
+          scaleY *= 1 + (T.scaleY - 1) * curve;
+        } else {
+          const land = (t - 0.88) / 0.12;
+          const lc = Math.sin(land * Math.PI);
+          scaleY *= 1 - 0.08 * lc;
+          extraY += 2 * lc;
+        }
+      } else if (this.oneShot.type === 'shake') {
+        const T = this.oneShot;
+        const decay = Math.pow(1 - t, T.amortiguacion);
+        const freq = 14;
+        extraX += Math.sin(t * Math.PI * freq) * T.amplitud * decay;
+        rotDeg += Math.sin(t * Math.PI * freq) * (T.amplitud * 0.14) * decay;
+      }
+    }
+
+    this.stack.style.transform =
+      `translate3d(${extraX.toFixed(2)}px, ${(floatY + extraY).toFixed(2)}px, 0) ` +
+      `rotate(${rotDeg.toFixed(3)}deg) ` +
+      `scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`;
+
+    const jumpHeight = Math.max(0, -(floatY + extraY));
+    const jumpFactor = Math.min(1, jumpHeight / 80);
+    const shadowScale = 1 - jumpFactor * 0.55;
+    this.shadow.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(3)})`;
+    this.shadow.style.opacity = String(0.55 * (1 - jumpFactor * 0.7));
+
+    this.particles.update(dt);
+    this.rafId = requestAnimationFrame(this.loop);
+  };
+}
+
+let npcAnimator = null;
+
+function cleanupNpcStage() {
+  const stage = document.querySelector('.sprite-stage');
+  const spriteImg = document.getElementById('npcSpriteLarge');
+  if (!stage || !spriteImg) return;
+  if (spriteImg.parentElement !== stage) {
+    stage.appendChild(spriteImg);
+  }
+  stage.querySelectorAll('.sprite-stack, .sprite-shadow, .particle-canvas').forEach((el) => el.remove());
+  spriteImg.classList.remove('npc-layer-a', 'npc-layer-b');
+  spriteImg.style.transform = '';
+  spriteImg.style.animation = '';
+  spriteImg.style.opacity = '';
+}
+
+// ===== PROFESORES =====
+function renderProfessors() {
+  const profGrid = $('#profGrid');
+  if (!profGrid) return;
+  profGrid.innerHTML = '';
+  getAllPersonajes().forEach((p) => {
+    const count = getCasosByProfesor(p.id).length;
+    const card = document.createElement('div');
+    card.className = 'prof-card';
+    card.tabIndex = 0;
+    card.setAttribute('role', 'listitem');
+    const spriteSrc = spriteProcessor.getSprite(`${p.id}_base`) || p.sprites.base;
+    card.innerHTML = `
+      <div class="prof-sprite-wrapper" style="border-color: ${p.color}">
+        <img class="prof-sprite" src="${spriteSrc}" alt="${escapeHtml(p.nombre)}">
+      </div>
+      <div class="prof-name">${escapeHtml(p.nombre)}</div>
+      <div class="prof-area" style="color: ${p.color}">${p.icono} ${p.area} • ${count} CASOS</div>
+      <div class="prof-desc">${escapeHtml(p.descripcion)}</div>
+    `;
+    card.addEventListener('click', () => startAreaSession(p.id));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        startAreaSession(p.id);
+      }
+    });
+    profGrid.appendChild(card);
+  });
+}
+
+// ===== MODO ÁREA =====
+function startAreaSession(areaId) {
+  const lista = getCasosByProfesor(areaId);
+  if (!lista.length) {
+    alert(`No hay casos cargados para "${areaId}".`);
+    return;
+  }
+  playBeep(660, 100);
+
+  State.mode = 'area';
+  stopChallengeTimer();
+  hideTimerPill();
+
+  State.currentArea = areaId;
+  State.currentPersonaje = PERSONAJES[areaId] || getPersonaje(areaId);
+  State.casosQueue = shuffleArray(lista);
+  State.currentIndex = 0;
+  State.score = 0;
+  State.streak = 0;
+  State.answered = false;
+
+  console.info(
+    `[casos] Ronda ${areaId.toUpperCase()} — ${State.casosQueue.length} casos aleatorios. ` +
+      `Primeros 5: ${State.casosQueue.slice(0, 5).map((c) => c.id).join(', ')}`
+  );
+
+  document.documentElement.style.setProperty('--area-color', State.currentPersonaje.color);
+  const plateName = $('#npcPlateName');
+  if (plateName) plateName.textContent = State.currentPersonaje.nombre;
+
+  setStageBackdrop(areaId);
+  showScreen('screenQuestion');
+
+  if (npcAnimator) npcAnimator.stop();
+  cleanupNpcStage();
+  npcAnimator = new LivingNPC(State.currentPersonaje, $('#npcSpriteLarge'));
+  npcAnimator.start();
+
+  loadCurrentCase();
+}
+
+// ===== MODO CHALLENGE =====
+function startChallengeMode() {
+  const all = [];
+  getAllPersonajes().forEach((p) => {
+    all.push(...getCasosByProfesor(p.id));
+  });
+  if (!all.length) {
+    alert('No hay casos cargados.');
+    return;
+  }
+
+  State.mode = 'challenge';
+  State.casosQueue = shuffleArray(all);
+  State.currentIndex = 0;
+  State.score = 0;
+  State.streak = 0;
+  State.answered = false;
+
+  const firstCase = State.casosQueue[0];
+  State.currentArea = firstCase.profesorId;
+  State.currentPersonaje = PERSONAJES[firstCase.profesorId];
+
+  console.info(
+    `[challenge] Modo DESAFÍO iniciado — ${State.casosQueue.length} casos aleatorios de todas las áreas. ` +
+      `Tiempo límite: ${State.challengeTimeLimit}s por caso.`
+  );
+
+  document.documentElement.style.setProperty('--area-color', State.currentPersonaje.color);
+  const plateName = $('#npcPlateName');
+  if (plateName) plateName.textContent = State.currentPersonaje.nombre;
+
+  setStageBackdrop(State.currentArea);
+  showScreen('screenQuestion');
+
+  if (npcAnimator) npcAnimator.stop();
+  cleanupNpcStage();
+  npcAnimator = new LivingNPC(State.currentPersonaje, $('#npcSpriteLarge'));
+  npcAnimator.start();
+
+  loadCurrentCase();
+}
+
+// ===== TIMER CHALLENGE =====
+function showTimerPill() {
+  const pill = document.getElementById('hudTimerPill');
+  if (pill) pill.style.display = '';
+}
+function hideTimerPill() {
+  const pill = document.getElementById('hudTimerPill');
+  if (pill) {
+    pill.style.display = 'none';
+    pill.classList.remove('warn', 'danger');
+  }
+}
+
+function startChallengeTimer() {
+  stopChallengeTimer();
+  if (State.mode !== 'challenge') return;
+  showTimerPill();
+
+  State.challengeDeadline = performance.now() + State.challengeTimeLimit * 1000;
+
+  const tick = () => {
+    const remaining = Math.max(0, (State.challengeDeadline - performance.now()) / 1000);
+    const el = document.getElementById('hudTimer');
+    if (el) el.textContent = Math.ceil(remaining);
+    const pill = document.getElementById('hudTimerPill');
+    if (pill) {
+      pill.classList.toggle('warn', remaining <= 15 && remaining > 5);
+      pill.classList.toggle('danger', remaining <= 5);
+    }
+    if (remaining <= 0) {
+      stopChallengeTimer();
+      handleTimeout();
+    }
+  };
+
+  tick();
+  State.challengeTimerId = setInterval(tick, 100);
+}
+
+function stopChallengeTimer() {
+  if (State.challengeTimerId) {
+    clearInterval(State.challengeTimerId);
+    State.challengeTimerId = null;
+  }
+  const pill = document.getElementById('hudTimerPill');
+  if (pill) pill.classList.remove('warn', 'danger');
+}
+
+// ===== CARGAR CASO =====
+function loadCurrentCase() {
+  stopChallengeTimer();
+
+  State.currentCase = State.casosQueue[State.currentIndex];
+  State.answered = false;
+  State.isTypewriting = false;
+
+  const c = State.currentCase;
+
+  if (State.mode === 'challenge') {
+    const caseArea = c.profesorId;
+    if (!State.currentPersonaje || State.currentPersonaje.id !== caseArea) {
+      State.currentArea = caseArea;
+      State.currentPersonaje = PERSONAJES[caseArea];
+      setStageBackdrop(caseArea);
+      document.documentElement.style.setProperty('--area-color', State.currentPersonaje.color);
+      const plateName = $('#npcPlateName');
+      if (plateName) plateName.textContent = State.currentPersonaje.nombre;
+      if (npcAnimator) npcAnimator.setPersonaje(State.currentPersonaje);
+    }
+  }
+
+  const p = State.currentPersonaje;
+
+  $('#hudCase').textContent = c.id;
+  $('#qCaseTitle').textContent = c.titulo;
+  $('#qCaseLevel').textContent = String(c.nivel || 'intermedio').toUpperCase();
+  $('#qCaseLevel').className = `case-level ${c.nivel}`;
+  $('#qCaseArea').textContent = `${p.icono} ${p.area}`;
+  $('#qEnunciado').textContent = c.escenario;
+  $('#qPregunta').textContent = c.pregunta;
+
+  const exp = $('#explicacion');
+  exp.className = 'explicacion';
+  exp.innerHTML = '';
+  $('#actionButtons').innerHTML = '';
+
+  const grid = $('#altGrid');
+  grid.innerHTML = '';
+  ['A', 'B', 'C', 'D'].forEach((key) => {
+    const btn = document.createElement('button');
+    btn.className = 'alt-btn';
+    btn.dataset.key = key;
+    btn.innerHTML =
+      `<span class="alt-letter">${key}</span>` +
+      `<span>${escapeHtml(c.opciones ? c.opciones[key] : '')}</span>`;
+    btn.addEventListener('click', () => handleAnswer(key));
+    btn.addEventListener('mouseenter', () => {
+      if (npcAnimator) npcAnimator.reactHoverOption(true);
+    });
+    btn.addEventListener('mouseleave', () => {
+      if (npcAnimator) npcAnimator.reactHoverOption(false);
+    });
+    grid.appendChild(btn);
+  });
+
+  if (npcAnimator) {
+    npcAnimator.setState(NPC_STATE.IDLE, 'Analizando caso...');
+    npcAnimator.reactNextCase();
+    npcAnimator.streak = State.streak;
+  }
+  updateHUD();
+
+  if (State.mode === 'challenge') {
+    startChallengeTimer();
+  }
+}
+
+// ===== RESPUESTA =====
+function handleAnswer(selectedKey) {
+  if (State.answered) return;
+  State.answered = true;
+  stopChallengeTimer();
+
+  const c = State.currentCase;
+  const isCorrect = selectedKey === c.correcta;
+
+  $$('.alt-btn').forEach((btn) => {
+    btn.disabled = true;
+    const key = btn.dataset.key;
+    if (key === selectedKey) btn.classList.add(isCorrect ? 'correct' : 'incorrect');
+    if (key === c.correcta) btn.classList.add('correct');
+  });
+
+  if (isCorrect) {
+    State.score++;
+    State.streak++;
+    playBeep(880, 120);
+    if (npcAnimator) {
+      npcAnimator.reactCorrect();
+      if (State.streak >= 3) npcAnimator.reactStreak(State.streak);
+    }
+  } else {
+    State.streak = 0;
+    playBeep(220, 260);
+    if (npcAnimator) npcAnimator.reactIncorrect();
+    ErrorLog.add({
+      area: State.currentCase.profesorId || State.currentArea,
+      casoId: c.id,
+      titulo: c.titulo,
+      nivel: c.nivel,
+      escenario: c.escenario || '',
+      pregunta: c.pregunta || '',
+      opciones: c.opciones || { A: '', B: '', C: '', D: '' },
+      selected: selectedKey,
+      selectedTexto: c.opciones ? c.opciones[selectedKey] : '',
+      correcta: c.correcta,
+      correctaTexto: c.opciones ? c.opciones[c.correcta] : '',
+      reason: 'incorrecta',
+      explicacion: c.explicacion || ''
+    });
+  }
+  updateHUD();
+
+  const exp = $('#explicacion');
+  exp.className = `explicacion show${isCorrect ? '' : ' is-wrong'}`;
+  const headerText = isCorrect
+    ? `✓ CORRECTO — ALTERNATIVA ${c.correcta}`
+    : `✗ INCORRECTO — LA CORRECTA ES ${c.correcta}`;
+  exp.innerHTML = `<div class="explicacion-title">${headerText}</div>`;
+  typewriterFeedback(exp, c.explicacion || '', isCorrect);
+
+  showNextButton();
+}
+
+// ===== TIMEOUT =====
+function handleTimeout() {
+  if (State.answered) return;
+  State.answered = true;
+
+  const c = State.currentCase;
+
+  $$('.alt-btn').forEach((btn) => {
+    btn.disabled = true;
+    if (btn.dataset.key === c.correcta) btn.classList.add('correct');
+  });
+
+  State.streak = 0;
+  playBeep(180, 400);
+  if (npcAnimator) npcAnimator.reactIncorrect();
+
+  ErrorLog.add({
+    area: State.currentCase.profesorId || State.currentArea,
+    casoId: c.id,
+    titulo: c.titulo,
+    nivel: c.nivel,
+    escenario: c.escenario || '',
+    pregunta: c.pregunta || '',
+    opciones: c.opciones || { A: '', B: '', C: '', D: '' },
+    selected: 'TIMEOUT',
+    selectedTexto: '(sin responder — tiempo agotado)',
+    correcta: c.correcta,
+    correctaTexto: c.opciones ? c.opciones[c.correcta] : '',
+    reason: 'timeout',
+    explicacion: c.explicacion || ''
+  });
+
+  updateHUD();
+
+  const exp = $('#explicacion');
+  exp.className = 'explicacion show is-wrong';
+  const correctText = c.opciones ? c.opciones[c.correcta] : '';
+  exp.innerHTML =
+    `<div class="explicacion-title">⏰ TIEMPO AGOTADO — La correcta era ${c.correcta}</div>` +
+    (correctText
+      ? `<div style="margin:6px 0; padding:6px 10px; background:rgba(0,191,165,0.12); border-left:3px solid #00bfa5; font-size:0.95em;"><b>${c.correcta}:</b> ${escapeHtml(correctText)}</div>`
+      : '');
+  typewriterFeedback(exp, c.explicacion || '', false);
+
+  showNextButton();
+}
+
+function showNextButton() {
+  const isLast = State.currentIndex >= State.casosQueue.length - 1;
+  const totalQueue = State.casosQueue.length;
+  const actions = $('#actionButtons');
+
+  let label;
+  if (isLast) {
+    if (State.mode === 'challenge') {
+      label = 'REINICIAR DESAFÍO';
+    } else {
+      label = `REINICIAR RONDA ALEATORIA (${totalQueue} CASOS)`;
+    }
+  } else {
+    label = 'SIGUIENTE CASO ALEATORIO ➔';
+  }
+
+  actions.innerHTML = `<button class="pixel-btn mint" id="btnNext">${label} <span class="kbd-hint">ESPACIO</span></button>`;
+
+  const nextBtn = $('#btnNext');
+  if (nextBtn) {
+    nextBtn.addEventListener('click', () => {
+      playBeep(560, 80);
+      if (isLast) {
+        if (State.mode === 'challenge') startChallengeMode();
+        else startAreaSession(State.currentArea);
+      } else {
+        State.currentIndex++;
+        loadCurrentCase();
+      }
+    });
+  }
+}
+
+function typewriterFeedback(container, text, isCorrect) {
+  State.isTypewriting = true;
+  if (npcAnimator) npcAnimator.setTalking(true);
+
+  const node = document.createTextNode('');
+  container.appendChild(node);
+  const fullText = String(text || '');
+  let i = 0;
+  const moodPose = isCorrect ? NPC_STATE.HAPPY : NPC_STATE.WORRIED;
+  const speed = (State.currentPersonaje && State.currentPersonaje.personalidad.ritmoHabla) || 18;
+
+  const step = () => {
+    if (!State.isTypewriting || i >= fullText.length) {
+      State.isTypewriting = false;
+      if (npcAnimator) {
+        npcAnimator.setTalking(false);
+        npcAnimator.setState(moodPose, isCorrect ? '¡Bien resuelto!' : 'Toma nota de la fundamentación');
+      }
+      return;
+    }
+    node.textContent += fullText[i];
+    i++;
+    setTimeout(step, speed);
+  };
+  step();
+}
+
+function updateHUD() {
+  const progress = $('#hudProgress');
+  const score = $('#hudScore');
+  const streak = $('#hudStreak');
+  if (progress) progress.textContent = `${State.currentIndex + 1}/${State.casosQueue.length}`;
+  if (score) score.textContent = State.score;
+  if (streak) streak.textContent = State.streak;
+}
+
+// ===== EVENTOS =====
+function bindEvents() {
+  const btnStart = $('#btnStart');
+  if (btnStart) {
+    btnStart.onclick = () => {
+      playBeep(520);
+      showScreen('screenProf');
+      renderProfessors();
+    };
+  }
+  const btnBackProf = $('#btnBackProf');
+  if (btnBackProf) {
+    btnBackProf.onclick = () => {
+      playBeep(330);
+      showScreen('screenStart');
+    };
+  }
+  const btnBackQuestion = $('#btnBackQuestion');
+  if (btnBackQuestion) {
+    btnBackQuestion.onclick = () => {
+      playBeep(330);
+      State.isTypewriting = false;
+      stopChallengeTimer();
+      hideTimerPill();
+      if (npcAnimator) npcAnimator.stop();
+      State.mode = 'area';
+      showScreen('screenProf');
+      renderProfessors();
+    };
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+
+    const isSpace = e.key === ' ' || e.code === 'Space';
+    if (isSpace) {
+      const qScreen = document.getElementById('screenQuestion');
+      const startScreen = document.getElementById('screenStart');
+      if (qScreen && qScreen.classList.contains('active')) {
+        e.preventDefault();
+        if (State.answered) {
+          const nextBtn = $('#btnNext');
+          if (nextBtn) nextBtn.click();
+        }
+        return;
+      }
+      if (startScreen && startScreen.classList.contains('active')) {
+        e.preventDefault();
+        const btn = $('#btnStart');
+        if (btn) btn.click();
+        return;
+      }
+      return;
+    }
+
+    const qScreen = document.getElementById('screenQuestion');
+    if (!qScreen || !qScreen.classList.contains('active')) return;
+
+    if (!State.answered) {
+      const idx = ['1', '2', '3', '4'].indexOf(e.key);
+      if (idx >= 0) {
+        const btns = $$('.alt-btn');
+        if (btns[idx]) btns[idx].click();
+      }
+    } else if (e.key === 'Enter') {
+      const nextBtn = $('#btnNext');
+      if (nextBtn) nextBtn.click();
+    }
+  });
+}
+
+// ===== API DIAGNÓSTICO =====
+function installDebugApi() {
+  window.mic2 = {
+    verificarAleatoriedad(N = 20000) {
+      const k = 4;
+      const counts = new Array(k).fill(0);
+      for (let i = 0; i < N; i++) {
+        const s = shuffleArray([0, 1, 2, 3]);
+        counts[s[0]]++;
+      }
+      const expected = N / k;
+      const chi2 = counts.reduce((acc, c) => acc + Math.pow(c - expected, 2) / expected, 0);
+      const critical = 7.815;
+      const passed = chi2 < critical;
+      console.log('%c═══ ALEATORIEDAD ═══', 'color:#00bfa5;font-weight:bold');
+      counts.forEach((c, i) =>
+        console.log(`  ${i}: ${String(c).padStart(5)} (${((c / N) * 100).toFixed(2)}%)`)
+      );
+      console.log(`Chi² = ${chi2.toFixed(3)} (crítico ${critical})`);
+      console.log(
+        passed ? '%c✓ PASÓ — uniforme y aleatorio.' : '%c✗ FALLÓ — posible sesgo.',
+        passed ? 'color:#4caf50;font-weight:bold' : 'color:#e94560;font-weight:bold'
+      );
+      return { counts, chi2, passed };
+    },
+    casos: () => CASOS,
+    rondaActual: () => ({
+      mode: State.mode,
+      area: State.currentArea,
+      total: State.casosQueue.length,
+      indice: State.currentIndex,
+      orden: State.casosQueue.map((c) => c.id)
+    }),
+    backdrops: () => Object.assign({}, _backdropAvailable),
+    npc: () => npcAnimator,
+    log: () => ErrorLog.load(),
+    limpiarLog: () => {
+      ErrorLog.clear();
+      return 'Log limpiado.';
+    },
+    descargarLog: () => ErrorLog.downloadCsvExcel(),
+    descargarMd: () => ErrorLog.downloadMarkdown(),
+    descargarBackup: () => ErrorLog.downloadBackupJson()
+  };
+  console.info(
+    '%c[mic2] API lista. Prueba: mic2.verificarAleatoriedad() · mic2.backdrops() · mic2.descargarMd()',
+    'color:#9400D3;font-weight:bold'
+  );
+}
+
+// ===== INIT =====
+async function init() {
+  bindEvents();
+  createErrorLogButton();
+  setupFullscreen();
+  injectChallengeButton();
+  injectTimerPill();
+  installWheelForwarder();
+  installDebugApi();
+
+  const statusMsg = $('#statusMsg');
+  if (window.location.protocol === 'file:') {
+    if (statusMsg) {
+      statusMsg.style.color = '#f9c74f';
+      statusMsg.innerHTML = '⚠️ Abre con <b>Live Server</b> o <code>npx serve</code>.';
+    }
+    return;
+  }
+
+  const { casos, errores } = await cargarCasos();
+
+  if (statusMsg) {
+    if (errores.length > 0) {
+      statusMsg.style.color = '#e94560';
+      statusMsg.innerHTML =
+        `⚠️ ${casos.length} casos cargados. Errores:<br>` +
+        errores.map((e) => escapeHtml(e)).join('<br>');
+    } else {
+      const detalle = getAllPersonajes()
+        .map((p) => `${p.icono} ${getCasosByProfesor(p.id).length}`)
+        .join(' · ');
+      statusMsg.style.color = '#00bfa5';
+      statusMsg.innerHTML =
+        `✓ ${casos.length} casos cargados y listos<br>` +
+        `<span style="font-size:11px;opacity:0.85;">${detalle} · Fisher-Yates ✓</span>`;
+    }
+  }
+
+  await Promise.all([spriteProcessor.preloadAll(), preloadBackdrops()]);
+
+  const found = Object.keys(_backdropAvailable).length;
+  console.info(`[backdrops] ${found}/4 encontrados. Usa mic2.backdrops() para ver detalle.`);
+
+  const profScreen = document.getElementById('screenProf');
+  if (profScreen && profScreen.classList.contains('active')) renderProfessors();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
