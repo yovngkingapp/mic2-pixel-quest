@@ -1954,3 +1954,308 @@ html, body {
   0%, 100% { box-shadow: 0 0 14px rgba(233,69,96,0.35); }
   50% { box-shadow: 0 0 20px rgba(233,69,96,0.6); }
 }
+/* =========================================================
+   MODO ESTUDIO GUIADO — MIC-II Chibi Pixel Quest
+   Bloque agregado al final de styles.css (no modifica lo existente)
+   ========================================================= */
+
+/* ---------- 1. Botones de inicio unificados ---------- */
+.start-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 24px;
+  width: 100%;
+}
+
+.start-actions .pixel-btn.btn-lg {
+  width: min(360px, 90%);
+  min-height: 56px;
+  padding: 14px 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-family: 'Press Start 2P', 'JetBrains Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  line-height: 1.4;
+  box-sizing: border-box;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.start-actions .pixel-btn.btn-lg:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.start-actions .pixel-btn.btn-lg:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Asegurar que el botón de desafío tenga exactamente el mismo peso visual */
+#btnChallenge.pixel-btn.btn-lg {
+  background: linear-gradient(135deg, #ffb347 0%, #ff8c00 100%);
+  color: #1a0f00;
+  border: 2px solid #ff8c00;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 0 #8a4b00, 0 6px 18px rgba(255, 140, 0, 0.35);
+}
+
+#btnChallenge.pixel-btn.btn-lg:hover:not(:disabled) {
+  background: linear-gradient(135deg, #ffc870 0%, #ffa020 100%);
+  box-shadow: 0 6px 0 #8a4b00, 0 8px 22px rgba(255, 140, 0, 0.5);
+}
+
+#btnStudy.pixel-btn.btn-lg {
+  background: linear-gradient(135deg, #7e57ff 0%, #512da8 100%);
+  color: #ffffff;
+  border: 2px solid #7e57ff;
+  box-shadow: 0 4px 0 #2d1363, 0 6px 18px rgba(126, 87, 255, 0.35);
+}
+
+#btnStudy.pixel-btn.btn-lg:hover:not(:disabled) {
+  background: linear-gradient(135deg, #9675ff 0%, #673ab7 100%);
+  box-shadow: 0 6px 0 #2d1363, 0 8px 22px rgba(126, 87, 255, 0.5);
+}
+
+/* Estado disabled genérico para cualquier .pixel-btn */
+.pixel-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* ---------- 2. Pantalla de Estudio Guiado ---------- */
+#screenStudy {
+  padding: 18px 20px 32px;
+}
+
+#screenStudy .top-bar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#screenStudy .hud-inline {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#screenStudy .case-id {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 11px;
+}
+
+#screenStudy .battle-layout {
+  align-items: flex-start;
+}
+
+/* ---------- 3. Tarjeta de contenido ---------- */
+.study-card-box {
+  min-height: 280px;
+}
+
+.study-card-title {
+  font-family: 'Press Start 2P', 'JetBrains Mono', monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #f9c74f;
+  margin: 14px 0 12px;
+  text-transform: none;
+  letter-spacing: 0.3px;
+  word-break: break-word;
+}
+
+.study-card-content {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #e8ecf4;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  max-height: none;
+  overflow: visible;
+}
+
+/* ---------- 4. Barra de navegación (Anterior / Siguiente) ---------- */
+.study-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 0;
+}
+
+.study-nav-bar .pixel-btn {
+  flex: 1 1 180px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 10px 14px;
+}
+
+.study-nav-bar .hud-pill {
+  flex: 0 0 auto;
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.study-footer-hint {
+  margin-top: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: #9aa3b8;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ---------- 5. Índice por apartados ---------- */
+.study-index-box {
+  min-height: 200px;
+}
+
+.study-index-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  max-height: none;
+  overflow: visible;
+}
+
+.study-index-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  gap: 2px 14px;
+  width: 100%;
+  text-align: left;
+  background: rgba(20, 26, 48, 0.85);
+  border: 2px solid #2f3a63;
+  border-radius: 4px;
+  padding: 12px 14px;
+  cursor: pointer;
+  color: #e8ecf4;
+  font-family: 'JetBrains Mono', monospace;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.study-index-item:hover {
+  border-color: #00bfa5;
+  background: rgba(0, 191, 165, 0.12);
+  transform: translateX(3px);
+}
+
+.study-index-num {
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 13px;
+  color: #f9c74f;
+  background: rgba(249, 199, 79, 0.12);
+  border: 1px solid rgba(249, 199, 79, 0.45);
+  border-radius: 3px;
+  padding: 8px 10px;
+  min-width: 42px;
+  text-align: center;
+}
+
+.study-index-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.4;
+}
+
+.study-index-meta {
+  font-size: 11px;
+  color: #9aa3b8;
+  line-height: 1.4;
+}
+
+/* ---------- 6. Resultado de evaluación del apartado ---------- */
+.study-summary-box {
+  min-height: 200px;
+}
+
+/* ---------- 7. Referencia de página en la explicación ---------- */
+.study-page-ref {
+  margin-top: 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: #00bfa5;
+  letter-spacing: 0.3px;
+}
+
+/* ---------- 8. Ajustes responsive (móvil / tablet) ---------- */
+@media (max-width: 900px) {
+  #screenStudy {
+    padding: 12px 12px 28px;
+  }
+
+  .study-card-title {
+    font-size: 12px;
+  }
+
+  .study-card-content {
+    font-size: 14px;
+    line-height: 1.65;
+  }
+
+  .study-nav-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .study-nav-bar .pixel-btn {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .study-nav-bar .hud-pill {
+    order: -1;
+    align-self: center;
+  }
+
+  .study-index-item {
+    grid-template-columns: auto 1fr;
+    padding: 10px 12px;
+  }
+
+  .study-index-name {
+    font-size: 13px;
+  }
+
+  .study-footer-hint {
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 520px) {
+  .start-actions .pixel-btn.btn-lg {
+    width: 92%;
+    font-size: 11px;
+    min-height: 52px;
+    padding: 12px 14px;
+  }
+
+  .study-card-title {
+    font-size: 11px;
+  }
+
+  .study-card-content {
+    font-size: 13px;
+  }
+}

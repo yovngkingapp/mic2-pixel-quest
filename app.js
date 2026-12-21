@@ -1,4 +1,4 @@
-// app.js — MIC-II Chibi Pixel Quest (motor completo)
+// app.js — MIC-II Chibi Pixel Quest (motor completo + Modo Estudio Guiado)
 // Módulo ES limpio. Servidor local: http://localhost:3000/
 
 import {
@@ -18,7 +18,8 @@ import {
 
 // ===== ESTADO =====
 const State = {
-  mode: 'area', // 'area' | 'challenge'
+  menuMode: 'game', // 'game' | 'study'
+  mode: 'area',     // 'area' | 'challenge'
   currentArea: null,
   currentCase: null,
   currentPersonaje: null,
@@ -30,7 +31,21 @@ const State = {
   isTypewriting: false,
   challengeTimerId: null,
   challengeDeadline: 0,
-  challengeTimeLimit: 60
+  challengeTimeLimit: 60,
+
+  // Estudio guiado
+  studyArea: null,
+  studyData: null,
+  studyCards: [],
+  studyCardIndex: 0,
+  studyIndexOpen: false,
+  studyQuizActive: false,
+  studyQuizApartado: null,
+  studyQuizQuestions: [],
+  studyQuizIndex: 0,
+  studyQuizScore: 0,
+  studyQuizStreak: 0,
+  studyQuizAnsweredCount: 0
 };
 
 // ===== UTILIDADES =====
@@ -67,8 +82,10 @@ const playBeep = (freq = 440, dur = 80) => {
   } catch (e) {}
 };
 
+const ALL_SCREENS = ['screenStart', 'screenProf', 'screenQuestion', 'screenStudy'];
+
 const showScreen = (id) => {
-  ['screenStart', 'screenProf', 'screenQuestion'].forEach((sid) => {
+  ALL_SCREENS.forEach((sid) => {
     const el = document.getElementById(sid);
     if (el) el.classList.remove('active');
   });
@@ -76,7 +93,7 @@ const showScreen = (id) => {
   if (target) target.classList.add('active');
 };
 
-// ===== LOG DE ERRORES EN MEMORIA (se reinicia al recargar/cerrar pestaña) =====
+// ===== LOG DE ERRORES EN MEMORIA (sesión actual) =====
 const ErrorLog = {
   _entries: [],
 
@@ -154,80 +171,47 @@ const ErrorLog = {
   load() {
     return this._entries.slice();
   },
-
   add(entry) {
-    this._entries.push(
-      Object.assign({ timestamp: new Date().toISOString() }, entry)
-    );
+    this._entries.push(Object.assign({ timestamp: new Date().toISOString() }, entry));
     this.updateUI();
     return this._entries.length;
   },
-
   clear() {
     this._entries = [];
     this.updateUI();
   },
-
   count() {
     return this._entries.length;
   },
 
-  // ===== CSV COMPLETO (Excel-friendly) =====
   downloadCsvExcel() {
     const log = this.load().map((e) => this._enrich(e));
     if (!log.length) {
       alert('No hay errores registrados todavía en esta sesión.');
       return;
     }
-
     const headers = [
-      'Fecha/Hora',
-      'Área',
-      'ID Caso',
-      'Título',
-      'Nivel',
-      'Escenario',
-      'Pregunta',
-      'Opción A',
-      'Opción B',
-      'Opción C',
-      'Opción D',
-      'Tu letra',
-      'Tu texto',
-      'Correcta letra',
-      'Correcta texto',
-      'Motivo',
-      'Explicación'
+      'Fecha/Hora', 'Área', 'ID Caso', 'Título', 'Nivel', 'Escenario',
+      'Pregunta', 'Opción A', 'Opción B', 'Opción C', 'Opción D',
+      'Tu letra', 'Tu texto', 'Correcta letra', 'Correcta texto',
+      'Motivo', 'Explicación'
     ];
-
     const rows = log.map((e) => [
-      this._fmtTime(e.timestamp),
-      e.area,
-      e.casoId,
-      e.titulo,
-      e.nivel,
-      e.escenario,
-      e.pregunta,
+      this._fmtTime(e.timestamp), e.area, e.casoId, e.titulo, e.nivel,
+      e.escenario, e.pregunta,
       e.opciones && e.opciones.A ? e.opciones.A : '',
       e.opciones && e.opciones.B ? e.opciones.B : '',
       e.opciones && e.opciones.C ? e.opciones.C : '',
       e.opciones && e.opciones.D ? e.opciones.D : '',
-      e.selected,
-      e.selectedTexto,
-      e.correcta,
-      e.correctaTexto,
+      e.selected, e.selectedTexto, e.correcta, e.correctaTexto,
       e.reason === 'timeout' ? 'tiempo agotado' : 'respuesta incorrecta',
       e.explicacion
     ]);
-
     const csv =
       '\uFEFF' +
       'sep=,\r\n' +
-      [headers, ...rows]
-        .map((row) => row.map(escapeCsv).join(','))
-        .join('\r\n') +
+      [headers, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n') +
       '\r\n';
-
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -241,14 +225,12 @@ const ErrorLog = {
     playBeep(440, 60);
   },
 
-  // ===== MARKDOWN (para leer/estudiar) =====
   downloadMarkdown() {
     const log = this.load().map((e) => this._enrich(e));
     if (!log.length) {
       alert('No hay errores registrados todavía en esta sesión.');
       return;
     }
-
     const lines = [];
     lines.push('# Errores registrados — MIC-II');
     lines.push('');
@@ -268,25 +250,19 @@ const ErrorLog = {
         `- **Motivo:** ${e.reason === 'timeout' ? '⏰ Tiempo agotado' : '✗ Respuesta incorrecta'}`
       );
       lines.push('');
-
       if (e.escenario) {
         lines.push('### Escenario');
         lines.push('');
         lines.push(e.escenario);
         lines.push('');
       }
-
       if (e.pregunta) {
         lines.push('### Pregunta');
         lines.push('');
         lines.push(e.pregunta);
         lines.push('');
       }
-
-      if (
-        e.opciones &&
-        (e.opciones.A || e.opciones.B || e.opciones.C || e.opciones.D)
-      ) {
+      if (e.opciones && (e.opciones.A || e.opciones.B || e.opciones.C || e.opciones.D)) {
         lines.push('### Opciones');
         lines.push('');
         ['A', 'B', 'C', 'D'].forEach((k) => {
@@ -302,12 +278,10 @@ const ErrorLog = {
         });
         lines.push('');
       }
-
       lines.push('### Respuesta correcta');
       lines.push('');
       lines.push(`**${e.correcta})** ${e.correctaTexto || '(texto no disponible)'}`);
       lines.push('');
-
       if (e.explicacion) {
         lines.push('### Explicación');
         lines.push('');
@@ -336,9 +310,7 @@ const ErrorLog = {
       alert('No hay errores registrados todavía en esta sesión.');
       return;
     }
-    const blob = new Blob([JSON.stringify(log, null, 2)], {
-      type: 'application/json'
-    });
+    const blob = new Blob([JSON.stringify(log, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
@@ -363,12 +335,10 @@ const ErrorLog = {
 function createErrorLogButton() {
   if (document.getElementById('errorLogBtn')) return;
 
-  // Limpiar restos de versiones antiguas que sí persistían
   try {
     localStorage.removeItem('mic2_error_log_v1');
   } catch {}
 
-  // Estilos inyectados por JS (no dependen de styles.css)
   const style = document.createElement('style');
   style.textContent = `
     .mic2-log-menu {
@@ -386,9 +356,7 @@ function createErrorLogButton() {
       padding: 0 !important;
       overflow: hidden !important;
     }
-    .mic2-log-menu.open {
-      display: flex !important;
-    }
+    .mic2-log-menu.open { display: flex !important; }
     .mic2-log-menu button {
       display: block !important;
       width: 100% !important;
@@ -404,24 +372,17 @@ function createErrorLogButton() {
       white-space: nowrap !important;
       box-sizing: border-box !important;
     }
-    .mic2-log-menu button:last-child {
-      border-bottom: none !important;
-    }
+    .mic2-log-menu button:last-child { border-bottom: none !important; }
     .mic2-log-menu button:hover:not(:disabled) {
       background: #2a2a3e !important;
       color: #ffffff !important;
     }
-    .mic2-log-menu button.danger {
-      color: #e94560 !important;
-    }
+    .mic2-log-menu button.danger { color: #e94560 !important; }
     .mic2-log-menu button.danger:hover:not(:disabled) {
       background: rgba(233, 69, 96, 0.18) !important;
       color: #ff8095 !important;
     }
-    .mic2-log-menu button:disabled {
-      opacity: 0.35 !important;
-      cursor: not-allowed !important;
-    }
+    .mic2-log-menu button:disabled { opacity: 0.35 !important; cursor: not-allowed !important; }
   `;
   document.head.appendChild(style);
 
@@ -485,7 +446,6 @@ function toggleLogMenu() {
   if (!menu) return;
   const willOpen = !menu.classList.contains('open');
   menu.classList.toggle('open', willOpen);
-
   const has = ErrorLog.count() > 0;
   menu.querySelectorAll('button[data-action]').forEach((b) => {
     b.disabled = !has;
@@ -538,28 +498,82 @@ function syncFsButton() {
   btn.title = isFs ? 'Salir de pantalla completa' : 'Pantalla completa';
 }
 
-// ===== BOTÓN CHALLENGE =====
-function injectChallengeButton() {
-  if (document.getElementById('btnChallenge')) return;
-  const btnStart = document.getElementById('btnStart');
+// ===== BOTONES DE INICIO (MISMO ESTILO .pixel-btn) =====
+function setupStartButtons() {
+  const btnStart = $('#btnStart');
   if (!btnStart) return;
-  const btn = document.createElement('button');
-  btn.id = 'btnChallenge';
-  btn.type = 'button';
-  btn.className = 'pixel-btn challenge-btn btn-lg';
-  btn.innerHTML = '⏱ MODO DESAFÍO';
-  btn.title = 'Casos aleatorios de todas las áreas · 60 segundos por caso';
-  btn.addEventListener('click', () => {
-    playBeep(600, 100);
-    startChallengeMode();
-  });
-  btnStart.parentNode.insertBefore(btn, btnStart.nextSibling);
+
+  // Asegurar clase base en botón inicio
+  btnStart.classList.add('pixel-btn', 'accent', 'btn-lg');
+
+  // Contenedor para agrupar los 3 botones con estilo consistente
+  let group = document.querySelector('.start-actions');
+  if (!group) {
+    group = document.createElement('div');
+    group.className = 'start-actions';
+    btnStart.parentNode.insertBefore(group, btnStart);
+    group.appendChild(btnStart);
+  }
+
+  // Botón MODO DESAFÍO (mismo estilo que inicio)
+  let btnChallenge = document.getElementById('btnChallenge');
+  if (!btnChallenge) {
+    btnChallenge = document.createElement('button');
+    btnChallenge.id = 'btnChallenge';
+    btnChallenge.type = 'button';
+    btnChallenge.innerHTML = '⏱ MODO DESAFÍO';
+    btnChallenge.title = 'Casos aleatorios de todas las áreas · 60 segundos por caso';
+    btnChallenge.className = 'pixel-btn mint btn-lg';
+    btnChallenge.addEventListener('click', () => {
+      playBeep(600, 100);
+      State.menuMode = 'game';
+      startChallengeMode();
+    });
+    group.appendChild(btnChallenge);
+  } else {
+    btnChallenge.className = 'pixel-btn mint btn-lg';
+    if (btnChallenge.parentNode !== group) group.appendChild(btnChallenge);
+  }
+
+  // Botón ESTUDIO GUIADO
+  let btnStudy = document.getElementById('btnStudy');
+  if (!btnStudy) {
+    btnStudy = document.createElement('button');
+    btnStudy.id = 'btnStudy';
+    btnStudy.type = 'button';
+    btnStudy.innerHTML = '📖 ESTUDIO GUIADO';
+    btnStudy.title = 'Tarjetas de estudio por apartado y evaluación al final de cada sección';
+    btnStudy.className = 'pixel-btn accent btn-lg';
+    btnStudy.addEventListener('click', () => {
+      playBeep(580, 100);
+      State.menuMode = 'study';
+      showScreen('screenProf');
+      updateProfScreenTexts();
+      renderProfessors();
+    });
+    group.appendChild(btnStudy);
+  } else {
+    btnStudy.className = 'pixel-btn accent btn-lg';
+    if (btnStudy.parentNode !== group) group.appendChild(btnStudy);
+  }
+}
+
+function updateProfScreenTexts() {
+  const h2 = document.querySelector('#screenProf h2');
+  const sub = document.querySelector('#screenProf .bar-sub');
+  if (State.menuMode === 'study') {
+    if (h2) h2.textContent = 'SELECCIONA PROFESOR PARA ESTUDIO GUIADO';
+    if (sub) sub.textContent = 'CADA ÁREA ABRE SUS TARJETAS DE ESTUDIO Y EVALUACIÓN POR APARTADO';
+  } else {
+    if (h2) h2.textContent = 'SELECCIONA TU PROFESOR GUÍA';
+    if (sub) sub.textContent = 'AL ELEGIR UN ÁREA COMENZARÁN SUS 50 CASOS EN ORDEN ALEATORIO';
+  }
 }
 
 // ===== PILL DE TIEMPO =====
 function injectTimerPill() {
   if (document.getElementById('hudTimerPill')) return;
-  const hud = document.querySelector('.hud-inline');
+  const hud = document.querySelector('#screenQuestion .hud-inline');
   if (!hud) return;
   const pill = document.createElement('div');
   pill.id = 'hudTimerPill';
@@ -569,7 +583,7 @@ function injectTimerPill() {
   hud.insertBefore(pill, hud.firstChild);
 }
 
-// ===== FIX SCROLL =====
+// ===== FIX SCROLL: forwarder de rueda/trackpad =====
 function installWheelForwarder() {
   const isScrollableY = (el) => {
     if (!el) return false;
@@ -609,7 +623,6 @@ function installWheelForwarder() {
         }
         node = node.parentElement;
       }
-
       if (inner && canScrollInDir(inner, dy)) return;
 
       const screenCs = getComputedStyle(screen);
@@ -756,22 +769,24 @@ class SpriteProcessor {
     });
     await Promise.all(tasks);
   }
-  getSprite(key) { return this.spriteCache.get(key); }
+  getSprite(key) {
+    return this.spriteCache.get(key);
+  }
 }
 const spriteProcessor = new SpriteProcessor();
 
 // ===== BACKDROPS =====
 const BACKDROP_IMAGES = {
-  clinico:     'assets/sprites/Fondo_Clinico.jpeg',
+  clinico: 'assets/sprites/Fondo_Clinico.jpeg',
   comunitaria: 'assets/sprites/Fondo_Comunitaria.jpeg',
   educacional: 'assets/sprites/Fondo_Educacional.jpeg',
-  laboral:     'assets/sprites/Fondo_Laboral.jpeg'
+  laboral: 'assets/sprites/Fondo_Laboral.jpeg'
 };
 const BACKDROP_FALLBACK = {
-  clinico:     'linear-gradient(180deg, #3d2817 0%, #1a1a2e 100%)',
+  clinico: 'linear-gradient(180deg, #3d2817 0%, #1a1a2e 100%)',
   comunitaria: 'linear-gradient(180deg, #3a2010 0%, #0a0505 100%)',
   educacional: 'linear-gradient(180deg, #5a8a3a 0%, #1a2e1a 100%)',
-  laboral:     'linear-gradient(180deg, #0a1428 0%, #1a1a2e 100%)'
+  laboral: 'linear-gradient(180deg, #0a1428 0%, #1a1a2e 100%)'
 };
 const _backdropAvailable = {};
 
@@ -802,8 +817,9 @@ async function preloadBackdrops() {
   );
 }
 
-function setStageBackdrop(areaId) {
-  const backdrop = document.querySelector('.stage-backdrop');
+function setStageBackdrop(areaId, scope = document) {
+  const root = typeof scope === 'string' ? document.querySelector(scope) : scope;
+  const backdrop = root ? root.querySelector('.stage-backdrop') : document.querySelector('.stage-backdrop');
   if (!backdrop) return;
   backdrop.setAttribute('data-area', areaId);
   backdrop.innerHTML = '';
@@ -937,6 +953,7 @@ class LivingNPC {
     this.personaje = personaje;
     this.spriteEl = spriteEl;
     this.stage = spriteEl.closest('.sprite-stage') || spriteEl.parentElement;
+    this.leftStage = this.stage.closest('.left-stage') || this.stage.parentElement;
 
     this.shadow = document.createElement('div');
     this.shadow.className = 'sprite-shadow';
@@ -995,6 +1012,14 @@ class LivingNPC {
     window.addEventListener('resize', this._onResize);
   }
 
+  getPlateStatusEl() {
+    return this.leftStage ? this.leftStage.querySelector('.npc-plate-status') : $('#npcPlateStatus');
+  }
+
+  getPlateNameEl() {
+    return this.leftStage ? this.leftStage.querySelector('.npc-plate-name') : $('#npcPlateName');
+  }
+
   setState(state, statusLabel = null) {
     this.currentState = state;
     const spriteKey = STATE_TO_SPRITE[state] || 'base';
@@ -1002,7 +1027,7 @@ class LivingNPC {
     const targetSrc = cached || this.personaje.sprites[spriteKey];
     if (targetSrc && this.currentSrc !== targetSrc) this.crossFadeTo(targetSrc);
     if (statusLabel) {
-      const el = $('#npcPlateStatus');
+      const el = this.getPlateStatusEl();
       if (el) el.textContent = statusLabel;
     }
   }
@@ -1016,7 +1041,7 @@ class LivingNPC {
     }
     this.personaje = newPersonaje;
     this.currentSrc = '';
-    const plateName = $('#npcPlateName');
+    const plateName = this.getPlateNameEl();
     if (plateName) plateName.textContent = newPersonaje.nombre;
     document.documentElement.style.setProperty('--area-color', newPersonaje.color);
     this.setState(this.currentState);
@@ -1261,10 +1286,18 @@ class LivingNPC {
     if (!this.isAnimating) return;
     this.ticTimer = setTimeout(() => {
       if (this.currentState === NPC_STATE.IDLE && !State.answered) {
-        this.setState(NPC_STATE.THINKING, 'Evaluando criterios...');
+        const statusEl = this.getPlateStatusEl();
+        const isStudy = this.leftStage && this.leftStage.closest('#screenStudy');
+        this.setState(
+          NPC_STATE.THINKING,
+          isStudy ? 'Repasando contigo...' : 'Evaluando criterios...'
+        );
         setTimeout(() => {
           if (this.currentState === NPC_STATE.THINKING && !State.answered) {
-            this.setState(NPC_STATE.IDLE, 'Esperando tu decisión...');
+            this.setState(
+              NPC_STATE.IDLE,
+              isStudy ? 'Sigue leyendo con calma...' : 'Esperando tu decisión...'
+            );
           }
         }, 1100);
       }
@@ -1429,13 +1462,14 @@ class LivingNPC {
 
 let npcAnimator = null;
 
-function cleanupNpcStage() {
-  const stage = document.querySelector('.sprite-stage');
-  const spriteImg = document.getElementById('npcSpriteLarge');
-  if (!stage || !spriteImg) return;
-  if (spriteImg.parentElement !== stage) {
-    stage.appendChild(spriteImg);
-  }
+function cleanupNpcStage(scope = document) {
+  const root = typeof scope === 'string' ? document.querySelector(scope) : scope;
+  if (!root) return;
+  const stage = root.querySelector('.sprite-stage');
+  if (!stage) return;
+  const spriteImg = stage.querySelector('img');
+  if (!spriteImg) return;
+  if (spriteImg.parentElement !== stage) stage.appendChild(spriteImg);
   stage.querySelectorAll('.sprite-stack, .sprite-shadow, .particle-canvas').forEach((el) => el.remove());
   spriteImg.classList.remove('npc-layer-a', 'npc-layer-b');
   spriteImg.style.transform = '';
@@ -1455,19 +1489,24 @@ function renderProfessors() {
     card.tabIndex = 0;
     card.setAttribute('role', 'listitem');
     const spriteSrc = spriteProcessor.getSprite(`${p.id}_base`) || p.sprites.base;
+    const badgeText = State.menuMode === 'study' ? 'ESTUDIO GUIADO' : `${count} CASOS`;
     card.innerHTML = `
       <div class="prof-sprite-wrapper" style="border-color: ${p.color}">
         <img class="prof-sprite" src="${spriteSrc}" alt="${escapeHtml(p.nombre)}">
       </div>
       <div class="prof-name">${escapeHtml(p.nombre)}</div>
-      <div class="prof-area" style="color: ${p.color}">${p.icono} ${p.area} • ${count} CASOS</div>
+      <div class="prof-area" style="color: ${p.color}">${p.icono} ${p.area} • ${badgeText}</div>
       <div class="prof-desc">${escapeHtml(p.descripcion)}</div>
     `;
-    card.addEventListener('click', () => startAreaSession(p.id));
+    const activate = () => {
+      if (State.menuMode === 'study') startStudySession(p.id);
+      else startAreaSession(p.id);
+    };
+    card.addEventListener('click', activate);
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        startAreaSession(p.id);
+        activate();
       }
     });
     profGrid.appendChild(card);
@@ -1501,14 +1540,14 @@ function startAreaSession(areaId) {
   );
 
   document.documentElement.style.setProperty('--area-color', State.currentPersonaje.color);
-  const plateName = $('#npcPlateName');
+  const plateName = $('#screenQuestion #npcPlateName');
   if (plateName) plateName.textContent = State.currentPersonaje.nombre;
 
-  setStageBackdrop(areaId);
+  setStageBackdrop(areaId, '#screenQuestion');
   showScreen('screenQuestion');
 
   if (npcAnimator) npcAnimator.stop();
-  cleanupNpcStage();
+  cleanupNpcStage('#screenQuestion');
   npcAnimator = new LivingNPC(State.currentPersonaje, $('#npcSpriteLarge'));
   npcAnimator.start();
 
@@ -1543,14 +1582,14 @@ function startChallengeMode() {
   );
 
   document.documentElement.style.setProperty('--area-color', State.currentPersonaje.color);
-  const plateName = $('#npcPlateName');
+  const plateName = $('#screenQuestion #npcPlateName');
   if (plateName) plateName.textContent = State.currentPersonaje.nombre;
 
-  setStageBackdrop(State.currentArea);
+  setStageBackdrop(State.currentArea, '#screenQuestion');
   showScreen('screenQuestion');
 
   if (npcAnimator) npcAnimator.stop();
-  cleanupNpcStage();
+  cleanupNpcStage('#screenQuestion');
   npcAnimator = new LivingNPC(State.currentPersonaje, $('#npcSpriteLarge'));
   npcAnimator.start();
 
@@ -1620,9 +1659,9 @@ function loadCurrentCase() {
     if (!State.currentPersonaje || State.currentPersonaje.id !== caseArea) {
       State.currentArea = caseArea;
       State.currentPersonaje = PERSONAJES[caseArea];
-      setStageBackdrop(caseArea);
+      setStageBackdrop(caseArea, '#screenQuestion');
       document.documentElement.style.setProperty('--area-color', State.currentPersonaje.color);
-      const plateName = $('#npcPlateName');
+      const plateName = $('#screenQuestion #npcPlateName');
       if (plateName) plateName.textContent = State.currentPersonaje.nombre;
       if (npcAnimator) npcAnimator.setPersonaje(State.currentPersonaje);
     }
@@ -1674,7 +1713,7 @@ function loadCurrentCase() {
   }
 }
 
-// ===== RESPUESTA =====
+// ===== RESPUESTA (JUEGO NORMAL / DESAFÍO) =====
 function handleAnswer(selectedKey) {
   if (State.answered) return;
   State.answered = true;
@@ -1683,7 +1722,7 @@ function handleAnswer(selectedKey) {
   const c = State.currentCase;
   const isCorrect = selectedKey === c.correcta;
 
-  $$('.alt-btn').forEach((btn) => {
+  $$('#screenQuestion .alt-btn').forEach((btn) => {
     btn.disabled = true;
     const key = btn.dataset.key;
     if (key === selectedKey) btn.classList.add(isCorrect ? 'correct' : 'incorrect');
@@ -1731,14 +1770,14 @@ function handleAnswer(selectedKey) {
   showNextButton();
 }
 
-// ===== TIMEOUT =====
+// ===== TIMEOUT (CHALLENGE) =====
 function handleTimeout() {
   if (State.answered) return;
   State.answered = true;
 
   const c = State.currentCase;
 
-  $$('.alt-btn').forEach((btn) => {
+  $$('#screenQuestion .alt-btn').forEach((btn) => {
     btn.disabled = true;
     if (btn.dataset.key === c.correcta) btn.classList.add('correct');
   });
@@ -1847,13 +1886,797 @@ function updateHUD() {
   if (streak) streak.textContent = State.streak;
 }
 
+// ============================================================
+// ===== MODO ESTUDIO GUIADO =====
+// ============================================================
+
+const STUDY_FILES = {
+  clinico: { path: './data/estudio_clinica.js', exportName: 'estudioClinica' },
+  comunitaria: { path: './data/estudio_comunitaria.js', exportName: 'estudioComunitaria' },
+  educacional: { path: './data/estudio_educacional.js', exportName: 'estudioEducacional' },
+  laboral: { path: './data/estudio_laboral.js', exportName: 'estudioLaboral' }
+};
+
+const _studyCache = {};
+
+function ensureStudyScreen() {
+  if (document.getElementById('screenStudy')) return;
+
+  const section = document.createElement('section');
+  section.className = 'screen';
+  section.id = 'screenStudy';
+  section.innerHTML = `
+    <header class="top-bar">
+      <div class="bar-title-group">
+        <span class="case-id" id="studyAreaBadge">ÁREA</span>
+        <h3 id="studyHeaderTitle">Estudio Guiado</h3>
+      </div>
+      <div class="hud-inline">
+        <div class="hud-pill" id="studyCardCounter">Tarjeta 1 de 1</div>
+        <div class="hud-pill" id="studySectionPill">Apartado 1.1</div>
+        <button type="button" class="pixel-btn btn-sm" id="btnStudyIndex">ÍNDICE</button>
+        <button type="button" class="pixel-btn btn-sm" id="btnBackStudy">CAMBIAR ÁREA</button>
+      </div>
+    </header>
+
+    <div class="battle-layout">
+      <aside class="left-stage">
+        <div class="stage-backdrop"></div>
+        <div class="sprite-stage">
+          <img class="npc-sprite-hero" id="studyNpcSprite" src="" alt="Profesor guía">
+        </div>
+        <div class="npc-nameplate">
+          <div class="npc-plate-name" id="studyNpcPlateName">Profesor</div>
+          <div class="npc-plate-status" id="studyNpcPlateStatus">Acompañando tu estudio...</div>
+        </div>
+      </aside>
+
+      <main class="right-stage" id="studyRightStage"></main>
+    </div>
+  `;
+
+  const game = document.getElementById('game') || document.body;
+  game.appendChild(section);
+
+  const btnBack = section.querySelector('#btnBackStudy');
+  if (btnBack) {
+    btnBack.addEventListener('click', () => {
+      playBeep(330);
+      stopChallengeTimer();
+      State.isTypewriting = false;
+      State.menuMode = 'study';
+      if (npcAnimator) npcAnimator.stop();
+      cleanupNpcStage('#screenStudy');
+      showScreen('screenProf');
+      updateProfScreenTexts();
+      renderProfessors();
+    });
+  }
+
+  const btnIndex = section.querySelector('#btnStudyIndex');
+  if (btnIndex) {
+    btnIndex.addEventListener('click', () => {
+      if (!State.studyData || !State.studyCards.length) return;
+      State.studyIndexOpen = !State.studyIndexOpen;
+      if (State.studyIndexOpen) renderStudyIndexView();
+      else if (State.studyQuizActive) renderStudyQuizQuestion();
+      else renderStudyCard();
+    });
+  }
+
+  // Swipe táctil para navegación de tarjetas
+  let touchStartX = 0;
+  let touchStartY = 0;
+  section.addEventListener(
+    'touchstart',
+    (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    },
+    { passive: true }
+  );
+  section.addEventListener(
+    'touchend',
+    (e) => {
+      if (!section.classList.contains('active')) return;
+      if (State.studyQuizActive || State.studyIndexOpen) return;
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        if (dx < 0) handleStudyNext();
+        else handleStudyPrev();
+      }
+    },
+    { passive: true }
+  );
+}
+
+async function loadStudyArea(areaId) {
+  if (_studyCache[areaId]) return _studyCache[areaId];
+  const cfg = STUDY_FILES[areaId];
+  if (!cfg) throw new Error(`No hay archivo de estudio configurado para ${areaId}`);
+
+  const mod = await import(cfg.path);
+  const raw = mod && (mod[cfg.exportName] || mod.default || Object.values(mod)[0]);
+  if (!raw) throw new Error(`No se encontró export ${cfg.exportName} en ${cfg.path}`);
+
+  const rawCards = Array.isArray(raw.tarjetas)
+    ? raw.tarjetas
+    : Array.isArray(raw.cards)
+      ? raw.cards
+      : [];
+  const rawQuestions = Array.isArray(raw.preguntas)
+    ? raw.preguntas
+    : Array.isArray(raw.questions)
+      ? raw.questions
+      : [];
+
+  const cards = rawCards
+    .filter((c) => c && typeof c === 'object')
+    .map((c, idx) => ({
+      id: c.id || `${areaId}-T${idx + 1}`,
+      area: areaId,
+      apartado: String(c.apartado || '1'),
+      apartadoTitulo: c.apartadoTitulo || c.seccion || '',
+      titulo: c.titulo || `Tarjeta ${idx + 1}`,
+      contenido: c.contenido || c.texto || '',
+      pagina: c.pagina != null ? c.pagina : (c.page != null ? c.page : '')
+    }));
+
+  const preguntas = rawQuestions
+    .filter((q) => q && typeof q === 'object')
+    .map((q, idx) => normalizeStudyQuestion(q, areaId, idx));
+
+  const result = { area: areaId, titulo: raw.titulo || '', tarjetas: cards, preguntas };
+  _studyCache[areaId] = result;
+  return result;
+}
+
+function normalizeStudyQuestion(raw, areaId, idx) {
+  const letters = ['A', 'B', 'C', 'D'];
+
+  let opcionesObj;
+  if (Array.isArray(raw.opciones)) {
+    opcionesObj = {
+      A: raw.opciones[0] != null ? String(raw.opciones[0]) : '',
+      B: raw.opciones[1] != null ? String(raw.opciones[1]) : '',
+      C: raw.opciones[2] != null ? String(raw.opciones[2]) : '',
+      D: raw.opciones[3] != null ? String(raw.opciones[3]) : ''
+    };
+  } else if (raw.opciones && typeof raw.opciones === 'object') {
+    opcionesObj = {
+      A: raw.opciones.A != null ? String(raw.opciones.A) : '',
+      B: raw.opciones.B != null ? String(raw.opciones.B) : '',
+      C: raw.opciones.C != null ? String(raw.opciones.C) : '',
+      D: raw.opciones.D != null ? String(raw.opciones.D) : ''
+    };
+  } else {
+    opcionesObj = { A: '', B: '', C: '', D: '' };
+  }
+
+  let correctaLetra = 'A';
+  if (typeof raw.correcta === 'number' && letters[raw.correcta]) {
+    correctaLetra = letters[raw.correcta];
+  } else if (typeof raw.correcta === 'string') {
+    const up = raw.correcta.trim().toUpperCase();
+    if (letters.includes(up)) correctaLetra = up;
+    else {
+      const n = parseInt(up, 10);
+      if (!Number.isNaN(n) && letters[n]) correctaLetra = letters[n];
+    }
+  }
+
+  let escenario = raw.escenario || '';
+  let pregunta = raw.pregunta || '';
+
+  if (!escenario && raw.caso) {
+    const texto = String(raw.caso);
+    const oraciones = texto.match(/[^.!?]+[.!?]+/g);
+    if (oraciones && oraciones.length > 1) {
+      escenario = oraciones.slice(0, -1).join(' ').trim();
+      if (!pregunta) pregunta = oraciones[oraciones.length - 1].trim();
+    } else {
+      escenario = texto;
+    }
+  }
+  if (!pregunta) {
+    pregunta = '¿Cuál es la alternativa correcta según el material estudiado?';
+  }
+
+  const nivelRaw = String(raw.dificultad || raw.nivel || 'media').toLowerCase();
+  const nivelMap = {
+    baja: 'basico', basico: 'basico',
+    media: 'intermedio', intermedio: 'intermedio',
+    alta: 'avanzado', avanzado: 'avanzado'
+  };
+  const nivel = nivelMap[nivelRaw] || 'intermedio';
+
+  return {
+    id: raw.id || `${areaId}-Q${idx + 1}`,
+    profesorId: areaId,
+    area: areaId,
+    apartado: String(raw.apartado || '1'),
+    apartadoTitulo: raw.apartadoTitulo || '',
+    pagina: raw.pagina != null ? raw.pagina : (raw.page != null ? raw.page : ''),
+    titulo: raw.subtema || raw.titulo || `Pregunta ${idx + 1}`,
+    nivel,
+    escenario,
+    pregunta,
+    opciones: opcionesObj,
+    correcta: correctaLetra,
+    explicacion: raw.explicacion || ''
+  };
+}
+
+async function startStudySession(areaId) {
+  playBeep(660, 100);
+  stopChallengeTimer();
+  hideTimerPill();
+
+  State.menuMode = 'study';
+  State.studyArea = areaId;
+  State.currentArea = areaId;
+  State.currentPersonaje = PERSONAJES[areaId] || getPersonaje(areaId);
+  State.studyIndexOpen = false;
+  State.studyQuizActive = false;
+  State.answered = false;
+
+  let data;
+  try {
+    data = await loadStudyArea(areaId);
+  } catch (err) {
+    console.error('[estudio] Error cargando área', areaId, err);
+    alert(
+      `No se pudo cargar el material de estudio para "${areaId}".\n` +
+        `Asegúrate de que exista el archivo de datos correspondiente.`
+    );
+    return;
+  }
+
+  if (!data.tarjetas.length) {
+    alert(`El material de estudio de "${areaId}" no contiene tarjetas todavía.`);
+    return;
+  }
+
+  State.studyData = data;
+  State.studyCards = data.tarjetas.slice();
+  State.studyCardIndex = 0;
+
+  document.documentElement.style.setProperty('--area-color', State.currentPersonaje.color);
+
+  ensureStudyScreen();
+  const section = document.getElementById('screenStudy');
+  if (!section) return;
+
+  const areaBadge = section.querySelector('#studyAreaBadge');
+  const headerTitle = section.querySelector('#studyHeaderTitle');
+  const plateName = section.querySelector('#studyNpcPlateName');
+
+  if (areaBadge) areaBadge.textContent = State.currentPersonaje.area || areaId.toUpperCase();
+  if (headerTitle) {
+    headerTitle.textContent = data.titulo || `Estudio Guiado — ${State.currentPersonaje.area}`;
+  }
+  if (plateName) plateName.textContent = State.currentPersonaje.nombre;
+
+  setStageBackdrop(areaId, '#screenStudy');
+  showScreen('screenStudy');
+
+  if (npcAnimator) npcAnimator.stop();
+  cleanupNpcStage('#screenStudy');
+
+  const studySprite = section.querySelector('#studyNpcSprite');
+  if (studySprite) {
+    npcAnimator = new LivingNPC(State.currentPersonaje, studySprite);
+    npcAnimator.start();
+    npcAnimator.setState(NPC_STATE.IDLE, 'Acompañando tu estudio...');
+  }
+
+  renderStudyCard();
+}
+
+function getStudyApartadoQuestions(apartado) {
+  if (!State.studyData || !Array.isArray(State.studyData.preguntas)) return [];
+  return State.studyData.preguntas.filter((q) => q.apartado === apartado);
+}
+
+function isLastCardOfApartado(idx) {
+  const cur = State.studyCards[idx];
+  if (!cur) return true;
+  const next = State.studyCards[idx + 1];
+  return !next || next.apartado !== cur.apartado;
+}
+
+function getStudySections() {
+  const map = new Map();
+  State.studyCards.forEach((card, idx) => {
+    if (!map.has(card.apartado)) {
+      map.set(card.apartado, {
+        apartado: card.apartado,
+        apartadoTitulo: card.apartadoTitulo || '',
+        firstIndex: idx,
+        cardCount: 0,
+        questionCount: getStudyApartadoQuestions(card.apartado).length
+      });
+    }
+    map.get(card.apartado).cardCount++;
+  });
+  return Array.from(map.values());
+}
+
+function updateStudyHeader(card) {
+  const section = document.getElementById('screenStudy');
+  if (!section) return;
+  const counter = section.querySelector('#studyCardCounter');
+  const pill = section.querySelector('#studySectionPill');
+  const btnIndex = section.querySelector('#btnStudyIndex');
+
+  if (State.studyQuizActive) {
+    if (counter) {
+      counter.textContent = `Pregunta ${State.studyQuizIndex + 1} de ${State.studyQuizQuestions.length}`;
+    }
+    if (pill) {
+      pill.textContent = `Evaluación ${State.studyQuizApartado}`;
+    }
+    if (btnIndex) btnIndex.textContent = 'ÍNDICE';
+    return;
+  }
+
+  if (State.studyIndexOpen) {
+    if (counter) counter.textContent = `Índice (${getStudySections().length} apartados)`;
+    if (pill) pill.textContent = 'ÍNDICE DE APARTADOS';
+    if (btnIndex) btnIndex.textContent = 'CERRAR ÍNDICE';
+    return;
+  }
+
+  if (counter) {
+    counter.textContent = `Tarjeta ${State.studyCardIndex + 1} de ${State.studyCards.length}`;
+  }
+  if (pill) {
+    pill.textContent = card ? `Apartado ${card.apartado}` : 'Estudio';
+  }
+  if (btnIndex) btnIndex.textContent = State.studyIndexOpen ? 'CERRAR ÍNDICE' : 'ÍNDICE';
+}
+
+function renderStudyCard() {
+  State.studyQuizActive = false;
+  State.studyIndexOpen = false;
+
+  const section = document.getElementById('screenStudy');
+  const right = document.getElementById('studyRightStage');
+  if (!section || !right) return;
+
+  const card = State.studyCards[State.studyCardIndex];
+  if (!card) return;
+
+  updateStudyHeader(card);
+
+  const p = State.currentPersonaje;
+  const isLastOfApartado = isLastCardOfApartado(State.studyCardIndex);
+  const apartadoQuestions = getStudyApartadoQuestions(card.apartado);
+  const isLastOfAll = State.studyCardIndex >= State.studyCards.length - 1;
+
+  let nextLabel = 'SIGUIENTE TARJETA ➔';
+  if (isLastOfApartado) {
+    if (apartadoQuestions.length > 0) {
+      nextLabel = `EVALUAR APARTADO (${apartadoQuestions.length} PREGUNTAS) ➔`;
+    } else if (isLastOfAll) {
+      nextLabel = 'FINALIZAR ESTUDIO';
+    } else {
+      nextLabel = 'SIGUIENTE APARTADO ➔';
+    }
+  } else if (isLastOfAll) {
+    nextLabel = 'FINALIZAR ESTUDIO';
+  }
+
+  right.innerHTML = `
+    <section class="case-box study-card-box">
+      <div class="case-meta">
+        <span class="case-level" style="border-color:${p.color};color:${p.color}">
+          APARTADO ${escapeHtml(card.apartado)}
+        </span>
+        <span class="case-area-tag">PÁG. ${escapeHtml(String(card.pagina || '—'))}</span>
+      </div>
+      <h3 class="study-card-title">${escapeHtml(card.titulo)}</h3>
+      <div class="q-enunciado study-card-content">${escapeHtml(card.contenido).replace(/\n/g, '<br>')}</div>
+    </section>
+
+    <section class="options-box">
+      <div class="study-nav-bar">
+        <button type="button" class="pixel-btn" id="btnStudyPrev" ${State.studyCardIndex === 0 ? 'disabled' : ''}>
+          ← ANTERIOR
+        </button>
+        <div class="hud-pill">Tarjeta ${State.studyCardIndex + 1} de ${State.studyCards.length}</div>
+        <button type="button" class="pixel-btn mint" id="btnStudyNext">
+          ${escapeHtml(nextLabel)}
+        </button>
+      </div>
+      <div class="study-footer-hint">
+        Navega con ← → del teclado, botones o deslizando el dedo · Página de origen indicada arriba
+      </div>
+    </section>
+  `;
+
+  const btnPrev = right.querySelector('#btnStudyPrev');
+  const btnNext = right.querySelector('#btnStudyNext');
+
+  if (btnPrev) {
+    btnPrev.addEventListener('click', handleStudyPrev);
+  }
+  if (btnNext) {
+    btnNext.addEventListener('click', handleStudyNext);
+  }
+
+  if (npcAnimator) {
+    npcAnimator.reactNextCase();
+    npcAnimator.setState(NPC_STATE.IDLE, 'Acompañando tu estudio...');
+  }
+}
+
+function renderStudyIndexView() {
+  State.studyIndexOpen = true;
+  State.studyQuizActive = false;
+
+  const right = document.getElementById('studyRightStage');
+  if (!right) return;
+
+  updateStudyHeader(null);
+
+  const sections = getStudySections();
+  const p = State.currentPersonaje;
+
+  right.innerHTML = `
+    <section class="case-box study-index-box">
+      <div class="case-meta">
+        <span class="case-level" style="border-color:${p.color};color:${p.color}">ÍNDICE POR APARTADOS</span>
+        <span class="case-area-tag">${State.studyCards.length} TARJETAS</span>
+      </div>
+      <h3 class="study-card-title">Selecciona un apartado para ir a su primera tarjeta</h3>
+      <div class="study-index-list">
+        ${sections
+          .map(
+            (sec) => `
+          <button type="button" class="study-index-item" data-apartado="${escapeHtml(sec.apartado)}">
+            <span class="study-index-num">${escapeHtml(sec.apartado)}</span>
+            <span class="study-index-name">${escapeHtml(sec.apartadoTitulo || `Apartado ${sec.apartado}`)}</span>
+            <span class="study-index-meta">${sec.cardCount} tarjeta(s) · ${sec.questionCount} pregunta(s)</span>
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+    </section>
+
+    <section class="options-box">
+      <div class="study-nav-bar">
+        <button type="button" class="pixel-btn mint" id="btnCloseIndex">
+          ← VOLVER A LA TARJETA ACTUAL
+        </button>
+      </div>
+    </section>
+  `;
+
+  right.querySelectorAll('.study-index-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ap = btn.dataset.apartado;
+      const idx = State.studyCards.findIndex((c) => c.apartado === ap);
+      if (idx >= 0) {
+        State.studyCardIndex = idx;
+        State.studyIndexOpen = false;
+        renderStudyCard();
+      }
+    });
+  });
+
+  const btnClose = right.querySelector('#btnCloseIndex');
+  if (btnClose) {
+    btnClose.addEventListener('click', () => {
+      State.studyIndexOpen = false;
+      renderStudyCard();
+    });
+  }
+}
+
+function handleStudyPrev() {
+  if (State.studyQuizActive) return;
+  if (State.studyIndexOpen) {
+    State.studyIndexOpen = false;
+    renderStudyCard();
+    return;
+  }
+  if (State.studyCardIndex > 0) {
+    State.studyCardIndex--;
+    playBeep(400, 60);
+    renderStudyCard();
+  }
+}
+
+function handleStudyNext() {
+  if (State.studyQuizActive) return;
+  if (State.studyIndexOpen) {
+    State.studyIndexOpen = false;
+    renderStudyCard();
+    return;
+  }
+
+  const card = State.studyCards[State.studyCardIndex];
+  if (!card) return;
+
+  const isLastOfApartado = isLastCardOfApartado(State.studyCardIndex);
+  if (!isLastOfApartado) {
+    State.studyCardIndex++;
+    playBeep(480, 60);
+    renderStudyCard();
+    return;
+  }
+
+  const questions = getStudyApartadoQuestions(card.apartado);
+  if (questions.length > 0) {
+    playBeep(640, 90);
+    startStudyQuiz(card.apartado, questions);
+    return;
+  }
+
+  if (State.studyCardIndex < State.studyCards.length - 1) {
+    State.studyCardIndex++;
+    playBeep(480, 60);
+    renderStudyCard();
+  } else {
+    finishStudyArea();
+  }
+}
+
+function startStudyQuiz(apartado, questions) {
+  State.studyQuizActive = true;
+  State.studyIndexOpen = false;
+  State.studyQuizApartado = apartado;
+  State.studyQuizQuestions = shuffleArray(questions);
+  State.studyQuizIndex = 0;
+  State.studyQuizScore = 0;
+  State.studyQuizStreak = 0;
+  State.studyQuizAnsweredCount = 0;
+
+  renderStudyQuizQuestion();
+}
+
+function renderStudyQuizQuestion() {
+  State.studyQuizActive = true;
+  State.studyIndexOpen = false;
+  State.answered = false;
+  State.isTypewriting = false;
+
+  const right = document.getElementById('studyRightStage');
+  if (!right) return;
+
+  const q = State.studyQuizQuestions[State.studyQuizIndex];
+  if (!q) return;
+
+  updateStudyHeader(null);
+  const p = State.currentPersonaje;
+
+  right.innerHTML = `
+    <section class="case-box">
+      <div class="case-meta">
+        <span class="case-level ${escapeHtml(q.nivel)}">${String(q.nivel || 'intermedio').toUpperCase()}</span>
+        <span class="case-area-tag">
+          EVALUACIÓN ${escapeHtml(q.apartado)} · PÁG. ${escapeHtml(String(q.pagina || '—'))}
+        </span>
+      </div>
+      <div class="q-enunciado">${escapeHtml(q.escenario)}</div>
+      <div class="q-pregunta">${escapeHtml(q.pregunta)}</div>
+    </section>
+
+    <section class="options-box">
+      <div class="alt-grid" id="studyAltGrid"></div>
+      <div class="explicacion" id="studyExplicacion"></div>
+      <div class="action-bar" id="studyActionButtons"></div>
+    </section>
+  `;
+
+  const grid = right.querySelector('#studyAltGrid');
+  ['A', 'B', 'C', 'D'].forEach((key) => {
+    const btn = document.createElement('button');
+    btn.className = 'alt-btn';
+    btn.dataset.key = key;
+    btn.innerHTML =
+      `<span class="alt-letter">${key}</span>` +
+      `<span>${escapeHtml(q.opciones ? q.opciones[key] : '')}</span>`;
+    btn.addEventListener('click', () => handleStudyAnswer(key));
+    btn.addEventListener('mouseenter', () => {
+      if (npcAnimator) npcAnimator.reactHoverOption(true);
+    });
+    btn.addEventListener('mouseleave', () => {
+      if (npcAnimator) npcAnimator.reactHoverOption(false);
+    });
+    grid.appendChild(btn);
+  });
+
+  if (npcAnimator) {
+    npcAnimator.setState(NPC_STATE.IDLE, 'Pregunta de repaso...');
+    npcAnimator.reactNextCase();
+  }
+}
+
+function handleStudyAnswer(selectedKey) {
+  if (State.answered) return;
+  State.answered = true;
+
+  const right = document.getElementById('studyRightStage');
+  if (!right) return;
+
+  const q = State.studyQuizQuestions[State.studyQuizIndex];
+  const isCorrect = selectedKey === q.correcta;
+
+  right.querySelectorAll('#studyAltGrid .alt-btn').forEach((btn) => {
+    btn.disabled = true;
+    const key = btn.dataset.key;
+    if (key === selectedKey) btn.classList.add(isCorrect ? 'correct' : 'incorrect');
+    if (key === q.correcta) btn.classList.add('correct');
+  });
+
+  State.studyQuizAnsweredCount++;
+
+  if (isCorrect) {
+    State.studyQuizScore++;
+    State.studyQuizStreak++;
+    playBeep(880, 120);
+    if (npcAnimator) {
+      npcAnimator.reactCorrect();
+      if (State.studyQuizStreak >= 3) npcAnimator.reactStreak(State.studyQuizStreak);
+    }
+  } else {
+    State.studyQuizStreak = 0;
+    playBeep(220, 260);
+    if (npcAnimator) npcAnimator.reactIncorrect();
+    ErrorLog.add({
+      area: State.studyArea,
+      casoId: q.id,
+      titulo: q.titulo,
+      nivel: q.nivel,
+      escenario: q.escenario,
+      pregunta: q.pregunta,
+      opciones: q.opciones,
+      selected: selectedKey,
+      selectedTexto: q.opciones ? q.opciones[selectedKey] : '',
+      correcta: q.correcta,
+      correctaTexto: q.opciones ? q.opciones[q.correcta] : '',
+      reason: 'incorrecta',
+      explicacion: q.explicacion
+    });
+  }
+
+  const exp = right.querySelector('#studyExplicacion');
+  if (exp) {
+    exp.className = `explicacion show${isCorrect ? '' : ' is-wrong'}`;
+    const headerText = isCorrect
+      ? `✓ CORRECTO — ALTERNATIVA ${q.correcta}`
+      : `✗ INCORRECTO — LA CORRECTA ES ${q.correcta}`;
+    exp.innerHTML =
+      `<div class="explicacion-title">${headerText}</div>` +
+      (q.pagina
+        ? `<div class="study-page-ref">Fuente: Pág. ${escapeHtml(String(q.pagina))}</div>`
+        : '');
+    typewriterFeedback(exp, q.explicacion || '', isCorrect);
+  }
+
+  const actions = right.querySelector('#studyActionButtons');
+  if (actions) {
+    const isLastQ = State.studyQuizIndex >= State.studyQuizQuestions.length - 1;
+    const label = isLastQ
+      ? 'FINALIZAR EVALUACIÓN DEL APARTADO ➔'
+      : 'SIGUIENTE PREGUNTA ➔';
+
+    actions.innerHTML = `<button class="pixel-btn mint" id="btnStudyQuizNext">${label} <span class="kbd-hint">ESPACIO</span></button>`;
+
+    const nextBtn = actions.querySelector('#btnStudyQuizNext');
+    if (nextBtn) {
+      nextBtn.addEventListener('click', () => {
+        playBeep(560, 80);
+        if (isLastQ) {
+          finishStudyQuiz();
+        } else {
+          State.studyQuizIndex++;
+          renderStudyQuizQuestion();
+        }
+      });
+    }
+  }
+}
+
+function finishStudyQuiz() {
+  const right = document.getElementById('studyRightStage');
+  if (!right) return;
+
+  const score = State.studyQuizScore;
+  const total = State.studyQuizQuestions.length;
+  const p = State.currentPersonaje;
+  const nextCardIndex = State.studyCardIndex + 1;
+  const hasNextCard = nextCardIndex < State.studyCards.length;
+
+  if (npcAnimator) {
+    npcAnimator.reactCorrect();
+    npcAnimator.setState(NPC_STATE.HAPPY, '¡Apartado evaluado!');
+  }
+
+  right.innerHTML = `
+    <section class="case-box study-summary-box">
+      <div class="case-meta">
+        <span class="case-level" style="border-color:${p.color};color:${p.color}">
+          APARTADO ${escapeHtml(State.studyQuizApartado)} COMPLETADO
+        </span>
+        <span class="case-area-tag">RESULTADO ${score}/${total}</span>
+      </div>
+      <h3 class="study-card-title">Evaluación del apartado finalizada</h3>
+      <div class="q-enunciado">
+        Obtuviste <strong>${score}</strong> de <strong>${total}</strong> respuestas correctas en este apartado.<br>
+        ${score === total ? '¡Excelente dominio del contenido!' : 'Revisa las explicaciones y vuelve a las tarjetas si lo necesitas.'}
+      </div>
+    </section>
+
+    <section class="options-box">
+      <div class="study-nav-bar">
+        <button type="button" class="pixel-btn" id="btnStudyReviewCard">
+          ← REVISAR TARJETAS DEL APARTADO
+        </button>
+        <button type="button" class="pixel-btn mint" id="btnStudyContinue">
+          ${hasNextCard ? 'CONTINUAR AL SIGUIENTE APARTADO ➔' : 'FINALIZAR ESTUDIO ➔'}
+        </button>
+      </div>
+    </section>
+  `;
+
+  const btnReview = right.querySelector('#btnStudyReviewCard');
+  if (btnReview) {
+    btnReview.addEventListener('click', () => {
+      // Volver a la primera tarjeta de este apartado
+      const idx = State.studyCards.findIndex(
+        (c) => c.apartado === State.studyQuizApartado
+      );
+      if (idx >= 0) State.studyCardIndex = idx;
+      State.studyQuizActive = false;
+      renderStudyCard();
+    });
+  }
+
+  const btnContinue = right.querySelector('#btnStudyContinue');
+  if (btnContinue) {
+    btnContinue.addEventListener('click', () => {
+      playBeep(560, 80);
+      State.studyQuizActive = false;
+      if (hasNextCard) {
+        State.studyCardIndex = nextCardIndex;
+        renderStudyCard();
+      } else {
+        finishStudyArea();
+      }
+    });
+  }
+}
+
+function finishStudyArea() {
+  State.studyQuizActive = false;
+  State.studyIndexOpen = false;
+  if (npcAnimator) {
+    npcAnimator.reactCorrect();
+    npcAnimator.setState(NPC_STATE.HAPPY, '¡Estudio completado!');
+  }
+  showScreen('screenProf');
+  State.menuMode = 'study';
+  updateProfScreenTexts();
+  renderProfessors();
+}
+
 // ===== EVENTOS =====
 function bindEvents() {
   const btnStart = $('#btnStart');
   if (btnStart) {
     btnStart.onclick = () => {
       playBeep(520);
+      State.menuMode = 'game';
       showScreen('screenProf');
+      updateProfScreenTexts();
       renderProfessors();
     };
   }
@@ -1861,6 +2684,7 @@ function bindEvents() {
   if (btnBackProf) {
     btnBackProf.onclick = () => {
       playBeep(330);
+      State.menuMode = 'game';
       showScreen('screenStart');
     };
   }
@@ -1872,8 +2696,11 @@ function bindEvents() {
       stopChallengeTimer();
       hideTimerPill();
       if (npcAnimator) npcAnimator.stop();
+      cleanupNpcStage('#screenQuestion');
       State.mode = 'area';
+      State.menuMode = 'game';
       showScreen('screenProf');
+      updateProfScreenTexts();
       renderProfessors();
     };
   }
@@ -1881,10 +2708,42 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
 
+    const studyScreen = document.getElementById('screenStudy');
+    if (studyScreen && studyScreen.classList.contains('active')) {
+      const isSpace = e.key === ' ' || e.code === 'Space';
+      if (State.studyQuizActive) {
+        if (!State.answered) {
+          const idx = ['1', '2', '3', '4'].indexOf(e.key);
+          if (idx >= 0) {
+            const btns = studyScreen.querySelectorAll('#studyAltGrid .alt-btn');
+            if (btns[idx]) btns[idx].click();
+          }
+        } else if (e.key === 'Enter' || isSpace) {
+          e.preventDefault();
+          const nextBtn = studyScreen.querySelector('#btnStudyQuizNext');
+          if (nextBtn) nextBtn.click();
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || isSpace || e.key === 'Enter') {
+        e.preventDefault();
+        handleStudyNext();
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleStudyPrev();
+        return;
+      }
+      return;
+    }
+
+    const qScreen = document.getElementById('screenQuestion');
+    const startScreen = document.getElementById('screenStart');
+
     const isSpace = e.key === ' ' || e.code === 'Space';
     if (isSpace) {
-      const qScreen = document.getElementById('screenQuestion');
-      const startScreen = document.getElementById('screenStart');
       if (qScreen && qScreen.classList.contains('active')) {
         e.preventDefault();
         if (State.answered) {
@@ -1902,13 +2761,12 @@ function bindEvents() {
       return;
     }
 
-    const qScreen = document.getElementById('screenQuestion');
     if (!qScreen || !qScreen.classList.contains('active')) return;
 
     if (!State.answered) {
       const idx = ['1', '2', '3', '4'].indexOf(e.key);
       if (idx >= 0) {
-        const btns = $$('.alt-btn');
+        const btns = $$('#screenQuestion .alt-btn');
         if (btns[idx]) btns[idx].click();
       }
     } else if (e.key === 'Enter') {
@@ -1953,6 +2811,16 @@ function installDebugApi() {
     }),
     backdrops: () => Object.assign({}, _backdropAvailable),
     npc: () => npcAnimator,
+    estudio: () => ({
+      area: State.studyArea,
+      tarjetas: State.studyCards.length,
+      indiceTarjeta: State.studyCardIndex,
+      quizActivo: State.studyQuizActive,
+      quizApartado: State.studyQuizApartado,
+      quizPreguntas: State.studyQuizQuestions.length,
+      quizIndice: State.studyQuizIndex
+    }),
+    cargarEstudio: (areaId) => loadStudyArea(areaId),
     log: () => ErrorLog.load(),
     limpiarLog: () => {
       ErrorLog.clear();
@@ -1963,7 +2831,7 @@ function installDebugApi() {
     descargarBackup: () => ErrorLog.downloadBackupJson()
   };
   console.info(
-    '%c[mic2] API lista. Prueba: mic2.verificarAleatoriedad() · mic2.backdrops() · mic2.descargarMd()',
+    '%c[mic2] API lista. Prueba: mic2.verificarAleatoriedad() · mic2.backdrops() · mic2.cargarEstudio("clinico")',
     'color:#9400D3;font-weight:bold'
   );
 }
@@ -1971,10 +2839,11 @@ function installDebugApi() {
 // ===== INIT =====
 async function init() {
   bindEvents();
+  setupStartButtons();
   createErrorLogButton();
   setupFullscreen();
-  injectChallengeButton();
   injectTimerPill();
+  ensureStudyScreen();
   installWheelForwarder();
   installDebugApi();
 
