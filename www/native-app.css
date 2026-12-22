@@ -616,3 +616,136 @@ body::-webkit-scrollbar,
     }
   }
 }
+
+/* ==========================================================================
+   FIX DEFINITIVO SCROLL TÁCTIL Y ANCHO 100% EN MÓVIL VERTICAL (APK + WEB)
+   ========================================================================== */
+@media (pointer: coarse) and (orientation: portrait), (max-width: 767px) {
+  html, body {
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior-y: auto !important;
+    touch-action: pan-y !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  #game {
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow: visible !important;
+  }
+
+  .screen {
+    position: relative !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow: visible !important;
+  }
+
+  .screen.active {
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: visible !important;
+  }
+
+  .top-bar {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 60 !important;
+  }
+
+  .battle-layout {
+    flex: 0 0 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  .right-stage,
+  #studyRightStage {
+    flex: 0 0 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    padding-bottom: calc(28px + var(--safe-bottom)) !important;
+  }
+
+  .case-box,
+  .options-box,
+  .study-card-box,
+  .study-index-box,
+  .study-summary-box {
+    position: relative !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Evita que el selector de temas expanda el ancho de la tarjeta */
+  .study-jump-row,
+  .study-jump-select,
+  #studyCardJump {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  /* Ajuste estricto de texto dentro del ancho móvil sin cortes laterales */
+  .study-card-title,
+  .study-card-content,
+  .study-para,
+  .study-subhead,
+  .study-bullets,
+  .study-bullets li,
+  .q-enunciado,
+  .q-pregunta,
+  .alt-btn,
+  .explicacion {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    overflow-wrap: break-word !important;
+    word-wrap: break-word !important;
+    word-break: normal !important;
+  }
+
+  .study-nav-bar {
+    position: static !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .study-nav-bar .hud-pill {
+    order: -1 !important;
+    width: 100% !important;
+    text-align: center !important;
+  }
+}
