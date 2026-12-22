@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MIC-II • Chibi Pixel Quest</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root {
+--bg:#1a1a2e; --panel:#16213e; --accent:#e94560; --gold:#f9c74f; --mint:#00bfa5; --ink:#e8e8e8; --dim:#8899aa;
+--pixel-border:4px solid #0d0d1a; --pixel-border-light:4px solid #2a2a4a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'VT323',monospace;font-size:16px;line-height:1.6;image-rendering:pixelated;image-rendering:crisp-edges}
+canvas,pixel-img{image-rendering:pixelated;image-rendering:crisp-edges}
+
+#game{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:16px;position:relative}
+.screen{display:none;width:100%;max-width:960px;background:var(--panel);border:var(--pixel-border);box-shadow:0 0 0 4px #0d0d1a,0 16px 48px rgba(0,0,0,.6);position:relative}
+.screen.active{display:block;animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
+
+h1,h2,h3{font-family:'Press Start 2P',cursive;text-transform:uppercase;letter-spacing:1px}
+h1{font-size:clamp(18px,4vw,28px);color:var(--gold);text-shadow:2px 2px 0 var(--accent),4px 4px 0 #0d0d1a}
+h2{font-size:clamp(14px,3vw,20px);color:var(--mint);margin-bottom:12px;text-shadow:1px 1px 0 #0d0d1a}
+h3{font-size:clamp(11px,2.5vw,16px);color:var(--ink);margin:8px 0}
+
+.pixel-btn{font-family:'Press Start 2P',cursive;background:linear-gradient(180deg,#2a2a4a 0%,#1a1a2e 100%);border:var(--pixel-border);color:var(--ink);padding:14px 24px;font-size:12px;cursor:pointer;position:relative;transition:transform .08s,box-shadow .08s;text-shadow:1px 1px 0 #0d0d1a;min-height:56px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.pixel-btn:hover{transform:translateY(-2px);box-shadow:0 4px 0 var(--accent)}
+.pixel-btn:active{transform:translateY(2px);box-shadow:none}
+.pixel-btn:focus{outline:none;box-shadow:0 0 0 3px var(--gold)}
+.pixel-btn.accent{background:linear-gradient(180deg,var(--accent) 0%,#a02d40 100%);color:#fff}
+.pixel-btn.gold{background:linear-gradient(180deg,var(--gold) 0%,#c49600 100%);color:#0d0d1a}
+.pixel-btn.mint{background:linear-gradient(180deg,var(--mint) 0%,#008a76 100%);color:#0d0d1a}
+.pixel-btn:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+
+.prof-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;padding:24px}
+.prof-card{background:linear-gradient(180deg,#1f2a4a 0%,#16213e 100%);border:var(--pixel-border);padding:16px;text-align:center;transition:transform .15s,box-shadow .15s;cursor:pointer;position:relative;overflow:hidden}
+.prof-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--gold),var(--mint))}
+.prof-card:hover{transform:translateY(-4px);box-shadow:0 8px 0 var(--accent)}
+.prof-card.selected{box-shadow:0 0 0 4px var(--gold),0 8px 0 var(--accent)}
+.prof-img{width:100%;aspect-ratio:1;object-fit:cover;border:2px solid #0d0d1a;background:#0d0d1a;image-rendering:pixelated}
+.prof-name{font-family:'Press Start 2P',cursive;font-size:11px;margin-top:10px;color:var(--gold);text-shadow:1px 1px 0 #0d0d1a}
+.prof-area{font-size:13px;color:var(--mint);margin-top:4px}
+.prof-count{font-size:11px;color:var(--dim);margin-top:2px}
+
+.case-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;padding:24px}
+.case-card{background:linear-gradient(180deg,#1f2a4a 0%,#16213e 100%);border:var(--pixel-border);padding:16px;transition:transform .15s;cursor:pointer;position:relative}
+.case-card:hover{transform:translateY(-2px);box-shadow:0 4px 0 var(--mint)}
+.case-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;gap:8px}
+.case-id{font-family:'Press Start 2P',cursive;font-size:10px;color:var(--gold);background:rgba(233,69,96,.15);padding:4px 8px;border:2px solid var(--accent)}
+.case-level{font-family:'Press Start 2P',cursive;font-size:9px;padding:3px 8px;border:2px solid currentColor;background:rgba(0,0,0,.3)}
+.case-level.basico{color:var(--mint);border-color:var(--mint)}
+.case-level.intermedio{color:var(--gold);border-color:var(--gold)}
+.case-level.avanzado{color:var(--accent);border-color:var(--accent)}
+.case-title{font-family:'Press Start 2P',cursive;font-size:11px;color:var(--ink);margin-bottom:8px;line-height:1.4}
+.case-step{font-size:12px;color:var(--dim);font-style:italic}
+
+.question-panel{display:none;padding:24px;max-height:70vh;overflow-y:auto}
+.question-panel.active{display:block;animation:slideUp .3s ease}
+@keyframes slideUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+.q-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:2px dashed #2a2a4a}
+.q-enunciado{background:rgba(0,0,0,.4);border:2px solid #2a2a4a;padding:16px;margin-bottom:16px;line-height:1.7;font-size:13px;white-space:pre-wrap}
+.q-pregunta{font-family:'Press Start 2P',cursive;font-size:11px;color:var(--gold);margin-bottom:16px;line-height:1.5}
+.alt-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.alt-btn{font-family:'VT323',monospace;font-size:13px;padding:14px 16px;background:rgba(0,0,0,.4);border:2px solid #2a2a4a;color:var(--ink);cursor:pointer;text-align:left;transition:all .1s}
+.alt-btn:hover{border-color:var(--mint);background:rgba(0,191,165,.1)}
+.alt-btn.selected{border-color:var(--gold);background:rgba(249,199,79,.15)}
+.alt-btn.correct{border-color:var(--mint);background:rgba(0,191,165,.2);animation:flash .5s ease}
+.alt-btn.incorrect{border-color:var(--accent);background:rgba(233,69,96,.2);animation:shake .4s ease}
+@keyframes flash{0%,100%{opacity:1}50%{opacity:.6}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.alt-letter{font-family:'Press Start 2P',cursive;font-size:10px;color:var(--gold);margin-right:8px}
+.explicacion{display:none;background:rgba(0,0,0,.5);border:2px solid #2a2a4a;padding:14px;margin-top:16px;font-size:12px;line-height:1.6;animation:fadeIn .3s ease}
+.explicacion.show{display:block}
+.explicacion-title{font-family:'Press Start 2P',cursive;font-size:9px;color:var(--mint);margin-bottom:8px}
+.idea-clave{background:rgba(249,199,79,.1);border:2px solid var(--gold);padding:12px;margin-top:16px;font-size:12px;font-style:italic;color:var(--gold)}
+.idea-clave-title{font-family:'Press Start 2P',cursive;font-size:9px;color:var(--gold);margin-bottom:6px}
+
+.hud{position:fixed;top:16px;right:16px;display:flex;gap:12px;z-index:100;flex-wrap:wrap;justify-content:flex-end}
+.hud-item{background:rgba(13,13,26,.9);border:var(--pixel-border);padding:8px 14px;font-family:'Press Start 2P',cursive;font-size:9px;color:var(--gold);display:flex;align-items:center;gap:6px}
+.hud-item span{color:var(--mint)}
+
+.footer{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);font-family:'Press Start 2P',cursive;font-size:8px;color:var(--dim);text-align:center;z-index:100;pointer-events:none}
+.footer a{color:var(--mint);text-decoration:none}
+.footer a:hover{color:var(--gold)}
+
+.scanlines{position:fixed;inset:0;pointer-events:none;z-index:1000;background:repeating-linear-gradient(0deg,rgba(0,0,0,.08),rgba(0,0,0,.08) 1px,transparent 1px,transparent 3px);animation:scan 8s linear infinite}
+@keyframes scan{0%{background-position:0 0}100%{background-position:0 12px}}
+
+.vignette{position:fixed;inset:0;pointer-events:none;z-index:1001;background:radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.6) 100%)}
+
+@media (max-width:600px){
+.alt-grid{grid-template-columns:1fr}
+.hud{top:auto;bottom:70px;left:16px;right:16px;justify-content:center}
+.prof-grid,.case-list{grid-template-columns:1fr}
+}
+
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="scanlines" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+
+<div id="game">
+<!-- HUD -->
+<div class="hud" id="hud" style="display:none">
+<div class="hud-item">CASO: <span id="hudCase">-</span></div>
+<div class="hud-item">ÁREA: <span id="hudArea">-</span></div>
+<div class="hud-item">PASO: <span id="hudStep">-</span></div>
+</div>
+
+<!-- SCREEN 1: START MENU -->
+<div class="screen active" id="screenStart">
+<div style="padding:32px 24px;text-align:center">
+<h1>MIC-II</h1>
+<p style="color:var(--dim);margin:8px 0;font-size:14px;font-family:'Press Start 2P',cursive;font-size:10px">MÓDULO INTEGRACIÓN COMPETENCIAS</p>
+<p style="color:var(--mint);margin-bottom:24px;font-size:13px">CHIBI PIXEL QUEST • EDICIÓN 2027</p>
+<pixel-btn class="pixel-btn accent" id="btnStart" style="width:100%;max-width:320px;font-size:14px;padding:18px">INICIAR PARTIDA</pixel-btn>
+</div>
+<div class="footer">CASOS FICTICIOS PARA ESTUDIO • NO SON CASOS REALES</div>
+</div>
+
+<!-- SCREEN 2: PROFESSOR SELECTION -->
+<div class="screen" id="screenProf">
+<div style="padding:16px 24px;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #2a2a4a;flex-wrap:wrap;gap:12px">
+<h2>SELECCIONA TU GUÍA</h2>
+<div style="display:flex;gap:8px">
+<pixel-btn class="pixel-btn" id="btnBackProf">VOLVER</pixel-btn>
+</div>
+</div>
+<div class="prof-grid" id="profGrid"></div>
+<div class="footer">CLICK EN UN PROFESOR PARA ACCEDER A SUS CASOS</div>
+</div>
+
+<!-- SCREEN 3: CASE LIST -->
+<div class="screen" id="screenCases">
+<div style="padding:16px 24px;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #2a2a4a;flex-wrap:wrap;gap:12px">
+<div>
+<h2 id="casesAreaTitle">CASOS</h2>
+<p style="font-size:12px;color:var(--dim)" id="casesAreaDesc"></p>
+</div>
+<div style="display:flex;gap:8px">
+<pixel-btn class="pixel-btn" id="btnBackCases">CAMBIAR ÁREA</pixel-btn>
+</div>
+</div>
+<div class="case-list" id="caseList"></div>
+<div class="footer">SELECCIONA UN CASO PARA JUGAR</div>
+</div>
+
+<!-- SCREEN 4: QUESTION PANEL -->
+<div class="screen" id="screenQuestion">
+<div style="padding:16px 24px;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #2a2a4a;flex-wrap:wrap;gap:12px">
+<div>
+<h3 id="qCaseTitle"></h3>
+</div>
+<div style="display:flex;gap:8px">
+<pixel-btn class="pixel-btn" id="btnBackQuestion">VOLVER A CASOS</pixel-btn>
+</div>
+</div>
+<div class="question-panel active" id="questionPanel"></div>
+<div class="footer">RESPONDE CORRECTAMENTE PARA GANAR EXPERIENCIA</div>
+</div>
+</div>
+
+<script>
+// ===== EMBEDDED CASE DATA =====
+const GAME_DATA = {
+"version":1,
+"aviso":"Casos ficticios generados para estudio. No son casos reales ni de la prueba.",
+"casos":[
+{"id":"CLI-001","area":"clinica","nivel":"basico","titulo":"Egreso psiquiátrico reciente con estresores agudos","enunciado":"Varón de 34 años, egresado hace 48 horas de hospitalización breve por intento de suicidio mediante sobreingesta de benzodiacepinas con alcohol. Vive solo, desempleado hace seis meses, con orden de desahucio inminente. Antecedentes: trastorno depresivo mayor recurrente (tres episodios), intento previo hace tres años, consumo problemático de alcohol (AUDIT 18), adherencia farmacológica irregular (40 %). En control post-alta minimiza el episodio, refiere ideación pasiva residual (C-SSRS tipo 2) y PHQ-9 de 19 puntos. Primera cita ambulatoria agendada en diez días. Hermano colabora telefónicamente y ayudó a retirar fármacos del domicilio.","pregunta":"Al delimitar este caso según la pauta clínica, ¿qué elementos son indispensables para caracterizar la situación antes de evaluar el riesgo?","paso_pauta":1,"alternativas":[{"id":"A","texto":"Solo la ideación actual (C-SSRS tipo 2) y el PHQ-9, porque reflejan el estado mental presente.","correcta":false,"explicacion":"Incorrecta. La pauta exige delimitar quién es la persona (edad, sexo, contexto), dónde se atiende y qué motivó la consulta. Reducir la delimitación a escalas omite el egreso reciente, la vivienda solitaria, el desempleo, el desahucio y la brecha de diez días sin control, que son determinantes del riesgo actual."},{"id":"B","texto":"La persona (varón 34 años, vive solo), el setting (urgencias/enlace post-alta a 48 h), el motivo (control post-egreso tras intento) y el contexto psicosocial (desempleo, desahucio, aislamiento, hermano lejano).","correcta":true,"explicacion":"Correcta. El paso 1 de la pauta clínica pide identificar quién es la persona (edad, sexo, contexto), dónde se atiende (urgencia, atención primaria, nivel secundario) y qué motivó la consulta. Esta opción integra datos sociodemográficos, el setting asistencial crítico (ventana post-egreso), el motivo de la entrevista y los estresores psicosociales agudos que configuran el caso."},{"id":"C","texto":"Los factores de riesgo (depresión recurrente, intento previo, alcohol) y protectores (hermano, acepta control), porque definen la vulnerabilidad basal.","correcta":false,"explicacion":"Incorrecta. Los factores de riesgo y protectores corresponden a los pasos 2 y 3 de la pauta. El paso 1 es una descripción contextual previa que permite luego jerarquizar esos factores; no los sustituye."},{"id":"D","texto":"El nivel de riesgo (alto/inminente) y la derivación urgente a SPI+, porque la ventana post-egreso exige acción inmediata.","correcta":false,"explicacion":"Incorrecta. El nivel de riesgo y las acciones inmediatas son el paso 6. Delimitar el caso (paso 1) precede a la valoración de riesgo; saltarse la descripción contextual impide fundamentar luego la gravedad y la urgencia."}],"idea_clave":"Paso 1: delimitar quién, dónde y por qué consulta antes de valorar riesgo; el contexto psicosocial y el setting asistencial son parte de la delimitación, no solo las escalas."},
+{"id":"CLI-002","area":"clinica","nivel":"intermedio","titulo":"Persona mayor con duelo complicado y lista de espera","enunciado":"Mujer de 68 años, viuda hace 14 meses tras hallar a su esposo fallecido en el domicilio. Vive sola, hija en otra región (contacto semanal, visitas trimestrales). Dolor crónico rodillas (EVA 7/10), hipertensión controlada. PHQ-9 16 (ítem 9 positivo), ideación pasiva recurrente (\"sería mejor no despertar, soy carga\"), niega plan activo. Insight conservado. Abandonó club adulto mayor. Lista de espera en programa salud mental CESFAM: seis semanas. No consumo alcohol/tabaco. No antecedentes psiquiátricos previos.","pregunta":"Según la pauta clínica, ¿qué información crítica falta indagar para completar la evaluación de riesgo antes de decidir la intervención?","paso_pauta":4,"alternativas":[{"id":"A","texto":"Confirmar si tiene diagnóstico de depresión mayor formal, porque el PHQ-9 solo tamiza.","correcta":false,"explicacion":"Incorrecta. El PHQ-9 16 con ítem 9 positivo ya indica depresión moderadamente severa con ideación; la pauta pide indagar plan, método, acceso a medios letales, intentos previos no revelados, consumo, red real y continuidad de atención. El diagnóstico formal es secundario frente a la seguridad inmediata."},{"id":"B","texto":"Estado cognitivo basal (descartar deterioro neurocognitivo), acumulación de fármacos analgésicos/antihipertensivos sin supervisión en el domicilio, y redes comunitarias/vecinos para acompañamiento presencial mientras viaja la hija.","correcta":true,"explicacion":"Correcta. El paso 4 enumera: plan, método y acceso a medios letales, intentos previos no revelados, consumo, red real y continuidad de atención. En persona mayor con dolor crónico y polimedicación, el acceso a fármacos es crítico; el estado cognitivo afecta juicio y adhesión a planes de seguridad; la red vecinal suple la ausencia de la hija. La pauta señala cómo obtenerlo: entrevista, informantes colaterales, C-SSRS, PHQ-9, AUDIT."},{"id":"C","texto":"La fecha exacta del fallecimiento del esposo y el tipo de cáncer que tuvo, para precisar el duelo.","correcta":false,"explicacion":"Incorrecta. El duelo complicado ya está documentado (14 meses, hallazgo del cuerpo, evitación, llanto diario). La pauta prioriza información que cambia la decisión de seguridad: acceso a medios, red real, continuidad asistencial. Detalles del fallecimiento no modifican el manejo inmediato."},{"id":"D","texto":"Si la hija puede mudarse a vivir con ella o traerla a su región, porque el aislamiento es el factor principal.","correcta":false,"explicacion":"Incorrecta. Explorar opciones de convivencia es parte de la articulación (paso 7) y del plan de seguridad, no de la lista de chequeo de información faltante (paso 4). La pauta pide indagar red real y continuidad, no diseñar soluciones habitacionales en este paso."}],"idea_clave":"Paso 4: la información que falta debe orientar decisiones de seguridad (medios letales, red real, continuidad), no completar datos anecdóticos; en adultos mayores, fármacos domiciliarios y cognición son críticos."},
+{"id":"CLI-003","area":"clinica","nivel":"avanzado","titulo":"Depresión resistente con planificación condicional y familiar ajeno","enunciado":"Mujer 45 años, profesora, licencia psiquiátrica tres meses. Intento grave hace seis meses (UCI 48 h). Antecedente familiar: madre suicidio consumado a sus 18 años. Tratamiento: venlafaxina 225 mg + quetiapina 200 mg ocho semanas, adherencia supervisada por esposo, sin mejoría percibida. Ideas de culpa/ruina económica. Ideación activa con planificación condicional: si no mejora en dos semanas, ahorcarse en dormitorio mientras esposo trabaja e hijos en colegio; buscó material en línea, no lo adquirió. C-SSRS tipo 4, PHQ-9 24 (ítem 9 = 3). Esposo en sala de espera, desconoce agravamiento última semana. Insight parcialmente deteriorado.","pregunta":"Al justificar el nivel de riesgo según la pauta clínica, ¿qué combinación de elementos obliga a calificar el riesgo como crítico/inminente y activar protección inmediata?","paso_pauta":6,"alternativas":[{"id":"A","texto":"El PHQ-9 24 (depresión severa) y la resistencia farmacológica a venlafaxina 225 mg, que indican fracaso terapéutico.","correcta":false,"explicacion":"Incorrecta. La severidad depresiva y la resistencia son factores de riesgo (paso 2), pero el nivel crítico se define por la convergencia de ideación activa con plan concreto (C-SSRS tipo 4), método de alta letalidad, lugar y plazo definidos, intención condicional elevada, intento previo de alta letalidad (OR 13,15) e insight deteriorado. El PHQ-9 solo no basta para graduar el riesgo."},{"id":"B","texto":"Ideación activa con plan concreto (método, lugar, plazo condicional), C-SSRS tipo 4, intento previo grave reciente (OR 13,15), depresión severa resistente e insight parcialmente deteriorado, lo que supera la contención ambulatoria estándar.","correcta":true,"explicacion":"Correcta. El paso 6 exige graduar el riesgo (bajo, moderado, alto, crítico) según ideación, plan, intención, acceso a medios y factores presentes. La convergencia de planificación activa estructurada (tipo 4), intento previo (predictor más robusto), depresión severa e insight deteriorado sitúa el riesgo en crítico/inminente, requiriendo informar a familiar, restringir medios letales y evaluar hospitalización aguda."},{"id":"C","texto":"El antecedente familiar de suicidio materno y la culpa por licencias médicas, porque son estresores psicosociales mayores.","correcta":false,"explicacion":"Incorrecta. Son factores distales y precipitantes (paso 2). El nivel de riesgo se determina por la configuración actual de ideación-plan-intención-acceso, no solo por la historia familiar o los estresores, aunque estos explican la vulnerabilidad."},{"id":"D","texto":"La desconexión del esposo respecto al agravamiento, porque indica falta de supervisión efectiva en el hogar.","correcta":false,"explicacion":"Incorrecta. La desconexión del informante colateral es un dato relevante para el plan de seguridad y la articulación (paso 7), pero no define por sí solo el nivel de riesgo. El paso 6 se fundamenta en la semiología suicida actual (C-SSRS, plan, acceso) más la vulnerabilidad basal."}],"idea_clave":"Paso 6: riesgo crítico = ideación activa con plan concreto + método letal + acceso + intento previo + insight deteriorado; la convergencia obliga a acción protectora inmediata (informar, restringir medios, evaluar hospitalización)."},
+{"id":"COM-001","area":"comunitaria","nivel":"basico","titulo":"Comuna rural austral con alta disponibilidad de armas","enunciado":"Comuna de 12.000 habitantes en región austral, 70 % territorio rural, 35 % población mapuche-huilliche. Tasas histórico-suicidio 2,1 veces promedio nacional (últimos 5 años). 15 suicidios consumados: 73 % hombres, 40 % entre 20-44 años, 65 % zonas rurales dispersas. 85 % acceso directo a medios letales en domicilio/trabajo (ahorcamiento 60 %, armas de fuego 25 %). Líderes mapuche-huilliche exigen \"sanación comunitaria, no solo clínica\". Un psiquiatra regional (visita mensual 4 h), dos psicólogos hospital base, lista espera 5 meses. Plan comunal salud mental en papel desde 2018 sin presupuesto. Conectividad vial precaria (65 % ripio, cortes invernales). Caída 55 % captura pesca artesanal, endeudamiento masivo. Mesa intersectorial funcionando con participación real de líderes indígenas.","pregunta":"Al identificar los factores de riesgo del territorio según la pauta comunitaria, ¿cuáles son los determinantes estructurales y específicos que configuran la vulnerabilidad colectiva en esta comuna?","paso_pauta":2,"alternativas":[{"id":"A","texto":"La ruralidad extrema, el aislamiento geográfico, la alta disponibilidad domiciliaria/laboral de medios letales (armas de fuego, plaguicidas), la brecha extrema de especialistas y la pérdida territorial/cultural en pueblos originarios.","correcta":true,"explicacion":"Correcta. El paso 2 distingue factores estructurales (pobreza, desempleo, ruralidad, aislamiento, desigualdad territorial) y específicos (acceso a medios letales, consumo, violencias, estigma, falta de servicios). Esta opción integra ruralidad austral (RR 2,0 nacional), armas de fuego/plaguicidas (85 % acceso), brecha de especialistas (1 psiquiatra, 5 meses espera) y desarraigo cultural mapuche-huilliche como determinantes convergentes."},{"id":"B","texto":"El estigma comunitario hacia la salud mental y la falta de presupuesto del plan comunal, porque impiden pedir ayuda y ejecutar intervenciones.","correcta":false,"explicacion":"Incorrecta. El estigma y la falta de presupuesto son factores relevantes, pero la pauta pide identificar la convergencia de determinantes estructurales y específicos. Omite la ruralidad como determinante independiente (aislamiento, normas de género, medios letales, menor oferta), la disponibilidad de armas de fuego y el desarraigo cultural, que son centrales en el caso."},{"id":"C","texto":"El endeudamiento masivo por caída de la pesca artesanal y los conflictos por agua y tierra, como estresores económicos agudos.","correcta":false,"explicacion":"Incorrecta. Son precipitantes socioeconómicos importantes, pero la pauta comunitaria exige leer la vulnerabilidad como convergencia multicausal: ruralidad, medios letales, brecha de servicios y determinantes culturales. Reducirlo a crisis económica invisibiliza los factores estructurales que hacen letal la crisis."},{"id":"D","texto":"La mesa intersectorial funcionando y la participación de líderes mapuche-huilliche, porque son recursos que mitigan el riesgo.","correcta":false,"explicacion":"Incorrecta. La mesa intersectorial y la participación indígena son factores protectores y activos comunitarios (paso 3), no factores de riesgo. El paso 2 pide identificar qué configura la vulnerabilidad; los protectores se analizan en el paso siguiente."}],"idea_clave":"Paso 2 comunitario: factores de riesgo = estructurales (ruralidad, aislamiento, pobreza) + específicos (medios letales, brecha servicios, estigma, determinantes culturales); la ruralidad opera como determinante independiente integrando aislamiento, normas, medios y menor oferta."},
+{"id":"COM-002","area":"comunitaria","nivel":"intermedio","titulo":"Barrio periférico urbano con acumulación de determinantes","enunciado":"Barrio periférico de 45.000 habitantes, 82 % vulnerabilidad SEP, 38 % hogares monoparentales, 28 % desempleo juvenil. Tasas suicidio 1,8 veces promedio comunal (últimos 3 años). Consumo problemático alcohol 32 % (AUDIT ≥ 8), violencia intrafamiliar 41 % hogares. Un CESFAM con 2 psicólogos para 45.000 usuarios (espera 8 semanas), horarios incompatibles con trabajadores. Déficit espacios comunitarios seguros (una plaza sin iluminación, un centro cultural cerrado). Narrativas locales: \"el que se quiere matar se mata, es cobardía\", \"los jóvenes con consumo son perdidos\". Juntas de vecinos activas pero sin presupuesto municipal ejecutado en salud mental. Programa \"Habilidades para la Vida\" sin fondos. Centro de estudiantes organiza apoyo entre pares.","pregunta":"Según la pauta comunitaria, ¿cómo se formula la convergencia de determinantes que explica por qué este territorio presenta riesgo moderado-alto, integrando el marco teórico del caso?","paso_pauta":5,"alternativas":[{"id":"A","texto":"La pobreza multidimensional (CASEN > 80 %), el desempleo juvenil estructural, el consumo problemático, la violencia intrafamiliar y el déficit de espacios seguros convergen con barreras horarias/geográficas de acceso a salud y un estigma comunitario que silencia el malestar, configurando una vulnerabilidad colectiva donde la multicausalidad territorial (Durkheim: integración social debilitada; Joiner: pertenencia frustrada) impide la detección temprana y la búsqueda de ayuda.","correcta":true,"explicacion":"Correcta. El paso 5 pide explicar cómo convergen los determinantes en el territorio con el marco del caso (Durkheim: integración y regulación social; multicausalidad; ruralidad, aislamiento, estigma, brecha de servicios). Esta opción integra determinantes socioeconómicos, psicosociales, de oferta de salud y barreras simbólicas (estigma como norma colectiva), y los vincula a los marcos teóricos: debilitamiento de lazos de integración (Durkheim) y pertenencia frustrada (Joiner)."},{"id":"B","texto":"La lista de espera de 8 semanas en el CESFAM y los horarios incompatibles son la causa principal, porque impiden el acceso a tratamiento oportuno.","correcta":false,"explicacion":"Incorrecta. La brecha asistencial es un determinante clave, pero la formulación comunitaria exige articular la convergencia de múltiples determinantes (pobreza, desempleo, consumo, violencia, estigma, déficit de espacios, horarios), no atribuir causalidad lineal a un solo factor. El marco del caso es multicausal."},{"id":"C","texto":"Las narrativas de culpa y cobardía (estigma) son el factor determinante, porque bloquean la búsqueda de ayuda más que la falta de servicios.","correcta":false,"explicacion":"Incorrecta. El estigma funciona como barrera estructural (norma colectiva que produce silencio), pero la pauta exige integrarlo con los determinantes materiales (pobreza, desempleo, violencia, brecha de servicios, déficit de espacios). Separarlo reduce la multicausalidad territorial a una dimensión simbólica."},{"id":"D","texto":"Las juntas de vecinos activas y el centro de estudiantes son los factores protectores que compensan el riesgo, por lo que el nivel sería bajo.","correcta":false,"explicacion":"Incorrecta. Los activos comunitarios son factores protectores (paso 3) y pueden modular el riesgo, pero no anulan la convergencia de determinantes adversos. La formulación (paso 5) explica por qué hay riesgo; la graduación del nivel (paso 6) pondera riesgo vs. protección. Además, sin presupuesto ejecutado, los activos tienen capacidad limitada."}],"idea_clave":"Paso 5: la formulación integra determinantes materiales (pobreza, empleo, servicios) y simbólicos (estigma como norma colectiva) con marcos teóricos (Durkheim: integración social; Joiner: pertenencia frustrada) para explicar la vulnerabilidad colectiva, no atribuir causalidad única."},
+{"id":"COM-003","area":"comunitaria","nivel":"avanzado","titulo":"Postvención tras suicidio en comuna con brecha asistencial","enunciado":"Comuna rural de 8.000 habitantes (60 % ruralidad). Suicidio consumado de joven 22 años, trabajador temporal agrícola, ahorcamiento en predio. Familia: madre viuda, dos hermanos menores (14 y 16 años) en liceo rural sin dupla psicosocial. Padre fallecido hace 3 años. Acceso a plaguicidas en predio familiar. CESFAM: 1 psicóloga (media jornada), espera 6 semanas. Hospital base a 90 min (ripio). Carabineros: tenencia rural 2 funcionarios. Mesa intersectorial inactiva hace 8 meses. Plan comunal sin presupuesto. Líder evangélico local ofrece \"acompañamiento espiritual\". Juntas de vecinos funcionan. No existe protocolo postvención territorial. Rumores en redes sociales: \"fue por brujería\", \"la familia tiene maldición\".","pregunta":"Según la pauta comunitaria, ¿qué articulación intersectorial es prioritaria en las primeras 24-72 horas para contener el duelo traumático y prevenir contagio, dada la capacidad instalada del territorio?","paso_pauta":7,"alternativas":[{"id":"A","texto":"Activar de inmediato: (1) acompañamiento psicosocial a familia en 24 h (psicóloga CESFAM + líder evangélico + juntas de vecinos), (2) contención en liceo rural para hermanos y pares (profesor jefe + psicóloga itinerante + centro de estudiantes), (3) comunicación responsable sin sensacionalismo (municipio + radio local), (4) pesquisa activa en contactos vulnerables (Carabineros tenencia + juntas de vecinos), y (5) restricción de plaguicidas en predio familiar (SAG + familia).","correcta":true,"explicacion":"Correcta. El paso 7 pide articular con salud (derivación y postvención), escuela (detección y protocolo 24 h), trabajo (condiciones laborales) y gobierno local. La postvención comunitaria (cap. 3.10) define: acompañamiento a familias y cercanos, contención en escuelas/lugares de trabajo, comunicación responsable, pesquisa en contactos vulnerables. Esta opción usa los recursos reales del territorio (psicóloga CESFAM, líder evangélico, juntas de vecinos, Carabineros, SAG, liceo rural) y cubre los 4 ejes de la articulación en un territorio con brecha asistencial extrema."},{"id":"B","texto":"Derivar a la familia al hospital base (90 min) para evaluación psiquiátrica urgente, porque el CESFAM no tiene capacidad.","correcta":false,"explicacion":"Incorrecta. La derivación al hospital base es parte de la articulación con salud, pero la pauta exige una respuesta intersectorial integral en el territorio (salud + escuela + trabajo + gobierno local). Solo derivar ignora la contención escolar de los hermanos, la comunicación responsable para frenar rumores, la pesquisa en contactos y la restricción de medios letales (plaguicidas) en el propio domicilio."},{"id":"C","texto":"Esperar a reactivar la mesa intersectorial municipal para coordinar la respuesta, porque es el espacio formal de articulación.","correcta":false,"explicacion":"Incorrecta. La mesa inactiva 8 meses no es operativa para la ventana crítica postvención (24-72 h). La pauta comunitaria exige acción inmediata usando recursos instalados (CESFAM, Carabineros, juntas de vecinos, escuela, líderes locales) sin depender de instancias formales paralizadas. La postvención no puede esperar reactivaciones burocráticas."},{"id":"D","texto":"Solicitar al SEREMI de Salud el envío de equipo móvil de postvención, porque la comuna no tiene recursos propios.","correcta":false,"explicacion":"Incorrecta. Gestionar apoyo externo es válido, pero la pauta pide articular con lo instalado en el territorio (salud local, escuela, trabajo, gobierno local) para una respuesta oportuna. Esperar equipo móvil externo deja sin contención las primeras horas críticas. La capacidad de postvención comunitaria (cap. 3.10) se activa con recursos locales y redes de base."}],"idea_clave":"Paso 7: la articulación postvención usa recursos instalados (CESFAM, escuela, Carabineros, juntas de vecinos, líderes locales, SAG) para acompañar familia, contener escuela, comunicar responsable, pesquisar contactos y restringir medios, sin esperar instancias formales paralizadas."},
+{"id":"EDU-001","area":"educacional","nivel":"basico","titulo":"Adolescente con ciberacoso y vínculo protector docente","enunciado":"Estudiante 15 años, 2° medio, liceo municipal RM (1.100 estudiantes, 78 % vulnerabilidad SEP). Derivación por profesora jefe tras detectar aislamiento abrupto, caída rendimiento (6,2 a 4,1) y marcas autolesiones superficies antebrazo. Ciberacoso grupal 5 semanas en Instagram/TikTok (burlas aspecto físico, situación familiar). Exclusión sistemática de grupo pares. Entrevista psicóloga escolar: ideación activa condicional (\"si no mejora en un mes me corto más profundo, sé dónde están hojas de afeitar y remedios abuela\"). PHQ-9 17 (ítem 9 = 2), C-SSRS tipo 3. Madre depresión mayor no tratada, padre ausente. Sin consumo. Derivación COSAM lista espera 6 semanas. Profesora jefe: vínculo protector significativo, activó protocolo. Taller música: pertenencia activa. Dupla psicosocial: 1 psicóloga para 1.100 estudiantes.","pregunta":"Al identificar factores protectores y recursos según la pauta educacional, ¿qué elementos del caso operan como anclajes protectores genuinos para este estudiante?","paso_pauta":3,"alternativas":[{"id":"A","texto":"La derivación a COSAM (aunque con 6 semanas de espera) y el protocolo 24 horas activado, porque son dispositivos formales de la red.","correcta":false,"explicacion":"Incorrecta. La derivación con 6 semanas de espera y la activación administrativa del protocolo sin coordinación clínica efectiva no son factores protectores operativos en el momento; son brechas de continuidad (paso 4). Los protectores genuinos son vínculos y recursos disponibles ahora."},{"id":"B","texto":"El vínculo de confianza con la profesora jefe (detectó temprano, activó protocolo), la pertenencia activa al taller de música, la apertura para verbalizar su sufrimiento en espacio protegido, la ausencia de consumo de sustancias y la disposición materna a participar una vez informada.","correcta":true,"explicacion":"Correcta. El paso 3 enumera: vínculo con docentes y pares, pertenencia a talleres o actividades, dupla psicosocial, familia que acompaña y buen clima escolar. Esta opción identifica los protectores reales y disponibles: vínculo tutor significativo (profesora jefe), pertenencia a actividad extracurricular (taller música), capacidad de pedir ayuda (apertura en entrevista), ausencia de consumo y disposición familiar tras ser orientada."},{"id":"C","texto":"La psicóloga escolar (única para 1.100 estudiantes) y la dupla psicosocial, porque son los profesionales capacitados para contener.","correcta":false,"explicacion":"Incorrecta. La ratio 1:1.100 vuelve a la dupla psicosocial un recurso crítico insuficiente, no un factor protector operativo para este estudiante en el momento. El paso 3 pide identificar protectores genuinos; la sobrecarga de la dupla es un factor de riesgo del entorno (paso 2)."},{"id":"D","texto":"El perfeccionismo académico autoimpuesto y la presión PAES, porque motivan al estudiante a superarse.","correcta":false,"explicacion":"Incorrecta. El perfeccionismo y la presión académica son factores de riesgo precipitantes (paso 2), no protectores. La pauta distingue claramente: factores de riesgo del entorno incluyen presión académica; protectores son vínculos, pertenencia, familia que acompaña."}],"idea_clave":"Paso 3: protectores genuinos = vínculos disponibles ahora (docente tutor, taller), capacidad de verbalizar malestar, ausencia de consumo, familia orientada y dispuesta; no cuentan dispositivos formales con brecha de acceso (COSAM 6 semanas) ni ratio psicosocial crítica."},
+{"id":"EDU-002","area":"educacional","nivel":"intermedio","titulo":"Reintegro post-hospitalización sin plan de seguridad ni contrarreferencia","enunciado":"Estudiante 17 años, 4° medio técnico-profesional (especialidad Mecánica Industrial), liceo municipal (920 estudiantes, 80 % vulnerabilidad SEP). Egreso hospitalario hace 10 días tras intento suicidio (sobreingesta medicamentosa) por término pareja, temor reprobar práctica profesional, conflicto familiar severo. Regresa a clases sin informe contrarreferencia clínica ni Plan de Seguridad Escolar. Control COSAM agendado en 5 semanas. Consumo perjudicial alcohol fines semana (AUDIT 14) y cannabis diario para dormir. Acceso herramientas y solventes en taller técnico. Rumorología entre compañeros: estigma y aislamiento (\"todos me miran raro\"). Coordinador especialidad teme recibirlo por sobrecarga, falta capacitación, ausentismo 2 docentes área con licencia. Entrevista acogida: desesperanza, vergüenza, ideación fluctuante pasiva-activa (\"arruiné mi año, soy cacho para todos\"), PHQ-9 18 (ítem 9 = 2), C-SSRS tipo 2, adherencia farmacológica irregular. Tía materna: adulta significativa apoyo. Dupla psicosocial dispuesta a coordinar reintegro. Protocolo 24 Horas MINSAL/MINEDUC como marco normativo.","pregunta":"Al delimitar la comunidad escolar y el caso según la pauta educacional, ¿qué elementos definen la situación que activó el análisis y caracterizan al establecimiento y al estudiante involucrado?","paso_pauta":1,"alternativas":[{"id":"A","texto":"Liceo técnico-profesional municipal (920 estudiantes, 80 % vulnerabilidad SEP), estudiante 17 años (4° medio Mecánica Industrial) en reintegro post-egreso hospitalario (10 días) tras intento suicidio, sin informe contrarreferencia ni Plan de Seguridad Escolar, con control COSAM en 5 semanas, consumo alcohol/cannabis, acceso a herramientas/solventes en taller, estigma entre pares, equipo docente técnico sin formación ni capacidad de contención.","correcta":true,"explicacion":"Correcta. El paso 1 pide: qué establecimiento (tipo, nivel, tamaño, urbano/rural), qué estudiante/curso/equipo (edad, curso) y qué activó el análisis. Esta opción integra: tipo de establecimiento (técnico-profesional municipal, tamaño, vulnerabilidad), estudiante (edad, curso, especialidad), evento activador (reintegro post-egreso a 10 días tras intento, sin puente clínico ni Plan de Seguridad), y condicionantes críticos (brecha asistencial 5 semanas, consumo, acceso a medios en taller, estigma, sobrecarga docente)."},{"id":"B","texto":"El nivel de riesgo suicida crítico (ventana post-egreso + intento reciente + consumo + brecha asistencial) y la necesidad de hospitalización aguda.","correcta":false,"explicacion":"Incorrecta. El nivel de riesgo y la decisión de hospitalización corresponden al paso 6. El paso 1 es una delimitación descriptiva previa que permite luego graduar el riesgo; no incluye juicios de gravedad ni decisiones terapéuticas."},{"id":"C","texto":"Los factores de riesgo: intento previo (OR 13,15), ventana post-egreso (Chung et al. 90 días), consumo problemático, estigma, acceso a medios letales en taller, brecha COSAM 5 semanas, burnout docente.","correcta":false,"explicacion":"Incorrecta. La enumeración de factores de riesgo es el paso 2. El paso 1 delimita el contexto (establecimiento, estudiante, evento activador) antes de analizar riesgos y protectores."},{"id":"D","texto":"La tía materna como adulta significativa, la dupla psicosocial dispuesta y el Protocolo 24 Horas como marco normativo, porque son los recursos para intervenir.","correcta":false,"explicacion":"Incorrecta. Los recursos y protectores (tía, dupla, protocolo) son el paso 3. El paso 1 caracteriza el establecimiento, el estudiante y el evento que motivó el análisis; los protectores se identifican después."}],"idea_clave":"Paso 1 educacional: delimitar establecimiento (tipo, tamaño, vulnerabilidad), estudiante (edad, curso, especialidad) y evento activador (reintegro post-egreso sin puente clínico ni Plan de Seguridad); los riesgos, protectores y nivel de riesgo vienen en pasos posteriores."},
+{"id":"EDU-003","area":"educacional","nivel":"avanzado","titulo":"Confidencialidad vs. riesgo vital en adolescente con ideación activa","enunciado":"Estudiante 14 años, 8° básico, escuela básica municipal periférica (650 estudiantes, 85 % vulnerabilidad SEP). Acoso escolar presencial y digital 4 meses (hostigamiento físico/verbal patio, burlas WhatsApp, amenazas salida). Notas despedida en cuaderno (\"ya me cansé de ser hazmerreír, pronto no tendrán a quién molestar\"). Profesor jefe: licencia psiquiátrica 2 meses (burnout + agresiones apoderados), 3 reemplazantes sin continuidad. Estudiante: hacinamiento, madre turnos extensos, 2 hermanos menores. Insomnio severo, somatizaciones, rechazo escolar. Entrevista urgencia: ideación activa tipo 3 (pensó ingerir analgésicos/antidepresivos botiquín casa si vuelven a golpearlo), sin intento previo confirmado. PHQ-9 19 (ítem 9 = 2). Insight conservado, vergüenza intensa. Madre acude de inmediato al llamado. Participación previa positiva talleres deportivos. Protocolo 24 Horas MINSAL/MINEDUC y RICE activados. Dupla psicosocial disponible.","pregunta":"Según la pauta educacional, ¿cómo se resuelve el límite ético de la confidencialidad cuando el estudiante pide no informar a su madre pero existe ideación activa con método identificado y acceso a fármacos en el domicilio?","paso_pauta":8,"alternativas":[{"id":"A","texto":"Respetar la confidencialidad y el pedido del estudiante de no avisar a la madre, porque tiene 14 años, insight conservado y la vergüenza podría empeorar su malestar.","correcta":false,"explicacion":"Incorrecta. El paso 8 establece: la confidencialidad tiene límites ante el riesgo vital. Ideación activa tipo 3 con método identificado (fármacos en botiquín) y acceso a medios letales constituye riesgo vital que obliga a informar a adulto responsable (madre) y activar protocolo. La vergüenza no anula el deber de protección."},{"id":"B","texto":"Informar de inmediato a la madre (adulto responsable) sobre la ideación activa, el método identificado y el acceso a fármacos, activar Protocolo 24 Horas y RICE, y co-construir Plan de Seguridad Escolar con restricción domiciliaria de medios letales, explicando al estudiante que la confidencialidad cede ante el riesgo vital.","correcta":true,"explicacion":"Correcta. El paso 8: la confidencialidad tiene límites ante el riesgo vital; no estigmatizar al estudiante ni culpar a familia o docentes. Con ideación activa tipo 3, método identificado (fármacos botiquín) y acceso, el riesgo vital obliga a informar a madre (que ya acudió y colabora), activar protocolo 24 h, restringir medios y co-construir Plan de Seguridad, explicando al estudiante el límite ético sin culparlo."},{"id":"C","texto":"Derivar solo a COSAM sin avisar a la madre, porque el equipo de salud decidirá si hay riesgo vital y maneja la confidencialidad.","correcta":false,"explicacion":"Incorrecta. La derivación a salud es necesaria (articulación, paso 7), pero el establecimiento educacional tiene el deber de informar al adulto responsable y activar el Protocolo 24 Horas MINSAL/MINEDUC ante conducta suicida. No informar a la madre deja sin restricción de medios letales en el domicilio (fármacos) durante la brecha asistencial."},{"id":"D","texto":"Consultar al estudiante si prefiere que avisen a la tía o a la abuela en lugar de la madre, para respetar su autonomía y reducir la vergüenza.","correcta":false,"explicacion":"Incorrecta. El paso 8 no condiciona la información a la preferencia del estudiante cuando hay riesgo vital. La madre ya acudió de inmediato y muestra disposición a acompañar; buscar otro adulto retrasa la restricción de medios y la contención. La autonomía no prevalece sobre la protección de la vida."}],"idea_clave":"Paso 8: confidencialidad cede ante riesgo vital; ideación activa con método y acceso a medios obliga a informar a adulto responsable, activar protocolo 24 h, restringir medios y co-construir Plan de Seguridad, explicando el límite ético sin estigmatizar."},
+{"id":"LAB-001","area":"laboral","nivel":"basico","titulo":"Operario minero en turno 14x14 con burnout y precariedad","enunciado":"Varón 38 años, operario minero faena zona aislada, turno 14×14, contrato honorarios (renovación trimestral incierta). Antigüedad 5 años. Últimos 6 meses: agotamiento emocional extremo, cinismo hacia la empresa, sensación de ineficacia (MBI-GS: agotamiento 5,2; cinismo 4,8; realización 2,1). Jefatura autoritaria, punitiva con licencias médicas. Acoso laboral horizontal (compañeros: \"el que se licencia no aguanta\"). AUDIT 16 (consumo perjudicial alcohol en días de franco para dormir). Insomnio severo. Vive en campamento faena 14 días; 14 días en ciudad con esposa e hijos (tensión marital por ausencias). Sin acceso a psicólogo faena (prevencionista deriva a mutual, espera 4 semanas). Licencia médica psiquiátrica hace 3 meses (15 días, diagnóstico: episodio depresivo moderado). Reintegro sin adaptaciones ni reducción carga. Comité Paritario inactivo 8 meses. No Plan de Seguridad Laboral.","pregunta":"Al identificar factores de riesgo laborales según la pauta laboral, ¿cuáles son los determinantes psicosociales, contractuales y organizacionales que configuran la vulnerabilidad de este trabajador?","paso_pauta":2,"alternativas":[{"id":"A","texto":"Sobrecarga de trabajo en turno 14×14, bajo control sobre tareas (modelo Karasek), precariedad contractual (honorarios, renovación incierta), jefatura autoritaria/punitiva, acoso laboral horizontal, consumo alcohol como afrontamiento, aislamiento en faena, Comité Paritario inactivo, reintegro sin adaptaciones tras licencia.","correcta":true,"explicacion":"Correcta. El paso 2 distingue: sobrecarga, inseguridad/precariedad contractual, insuficiente apoyo organizacional, violencia/acoso en el trabajo, turnos y bajo control sobre tareas; sumar factores personales/extralaborales (duelo, deudas, consumo, aislamiento). Esta opción integra demanda-control (Karasek), precariedad como determinante independiente, acoso (Ley 20.607), consumo vinculado a turnos, aislamiento geográfico, inactividad del CPHS y reintegro sin adaptaciones (ventana crítica post-licencia)."},{"id":"B","texto":"El burnout ocupacional (agotamiento, cinismo, baja realización) y el consumo de alcohol, porque son las manifestaciones clínicas que explican el riesgo.","correcta":false,"explicacion":"Incorrecta. El burnout y el consumo son psicopatología contextualizada (paso 2.1.c) y consumo vinculado a jornada (2.1.e), pero la pauta exige identificar los determinantes laborales que los generan: condiciones de trabajo (demanda-control, esfuerzo-recompensa), precariedad, acoso, liderazgo, apoyo organizacional. Reducirlo a síntomas invisibiliza las causas organizacionales."},{"id":"C","texto":"La tensión marital por ausencias y la falta de acceso a psicólogo en faena, porque son los estresores personales y la brecha asistencial principal.","correcta":false,"explicacion":"Incorrecta. Son factores extra-laborales y de continuidad asistencial (paso 2.1.e y 2.2.4), pero la pauta laboral pide identificar cómo las condiciones de trabajo contribuyen al deterioro. Omite la precariedad contractual, el acoso, la jefatura autoritaria, el turno 14×14, el bajo control y la inactividad del CPHS, que son determinantes laborales estructurales."},{"id":"D","texto":"El diagnóstico de episodio depresivo moderado en la licencia médica hace 3 meses, porque es el antecedente clínico que predice el riesgo actual.","correcta":false,"explicacion":"Incorrecta. El diagnóstico en la licencia es parte de la trayectoria ocupacional e historial de licencias (paso 2.1.b), pero no agota los factores de riesgo laborales. La pauta distingue factores laborales (organización, contrato, liderazgo, violencia) de los personales; el riesgo laboral surge de la interacción entre ambos, no solo del diagnóstico clínico."}],"idea_clave":"Paso 2 laboral: factores de riesgo = condiciones psicosociales (Karasek: demanda-control; Siegrist: esfuerzo-recompensa) + precariedad contractual + acoso/violencia (Ley 20.607) + turnos/aislamiento + apoyo organizacional insuficiente + factores personales/extralaborales; no reducir a síntomas (burnout) ni diagnósticos."},
+{"id":"LAB-002","area":"laboral","nivel":"intermedio","titulo":"Docente con licencia prolongada y reintegro sin evaluación de riesgos psicosociales","enunciado":"Mujer 42 años, docente escuela básica municipal (680 estudiantes, 88 % vulnerabilidad SEP). Licencia médica psiquiátrica 3 meses (diagnóstico: trastorno depresivo mayor recurrente, episodio actual severo). Antecedente: 3 licencias psiquiátricas en 2 años (totales 85 días). Acoso laboral vertical (jefa UTP: cargas administrativas excesivas, reuniones fuera de horario, descalificaciones públicas). Agresiones verbales apoderados (2 episodios último año). PHQ-9 21 (ítem 9 = 3) al inicio licencia. Tratamiento: escitalopram 20 mg + psicoterapia quincenal (adherencia 80 %). Esposo desempleado 8 meses, deudas. Hija 12 años con TEA (cuidadora principal). Mutualidad: evaluación riesgos psicosociales escuela pendiente hace 18 meses. Sin denuncias formales Ley 20.607 (miedo a represalias). Comité Paritario: delegada prevención renunció hace 6 meses, no reemplazada. Directora: \"necesitamos que vuelva, no hay reemplazantes\". Control COSAM agendado en 3 semanas. No Plan de Seguridad Laboral. Acceso a fármacos en domicilio (sin supervisión).","pregunta":"Según la pauta laboral, ¿qué información crítica falta obtener para completar la evaluación antes de autorizar el reintegro, y cómo se obtendría?","paso_pauta":4,"alternativas":[{"id":"A","texto":"Resultado de la evaluación de riesgos psicosociales (IST/SUSESO) pendiente hace 18 meses, licencias y ausentismo del último año, denuncias formales/informales de acoso, existencia de protocolos de actuación, y Plan de Seguridad Laboral co-construido; se obtienen con registros RR.HH., encuesta psicosocial, entrevistas a trabajadora/jefaturas/CPHS, comité paritario.","correcta":true,"explicacion":"Correcta. El paso 4 y la lista 2.2 enumeran: licencias/ausentismo/rotación, resultados evaluación riesgos psicosociales, denuncias, casos previos, protocolos; y cómo obtenerlos (registros RR.HH., encuesta psicosocial, entrevistas a trabajadores/jefaturas/CPHS). Además, la lista 2.2 añade: condiciones de trabajo/exposición, trayectoria/historial licencias, red apoyo/dispositivos preventivos, tratamiento/continuidad, consumo, competencia/juicio/seguridad operacional, voluntad de seguridad/acceso a medios letales, protectores laborales/familiares. Esta opción cubre los ítems críticos pendientes (evaluación riesgos, acoso, protocolos, Plan Seguridad) y las fuentes formales."},{"id":"B","texto":"El PHQ-9 actualizado y la adherencia a escitalopram, porque indican si la depresión está controlada para volver a trabajar.","correcta":false,"explicacion":"Incorrecta. El estado clínico actual es parte de la psicopatología contextualizada (paso 2.1.c) y del tratamiento vigente (2.2.4), pero la pauta laboral exige información organizacional pendiente: evaluación riesgos psicosociales, denuncias acoso, protocolos, Plan Seguridad Laboral. Autorizar reintegro solo con datos clínicos ignora los determinantes laborales que precipitaron el cuadro (acoso, sobrecarga, falta de apoyo)."},{"id":"C","texto":"La opinión de la directora sobre la necesidad de su vuelta y la disponibilidad de reemplazantes, porque definen la factibilidad operativa del reintegro.","correcta":false,"explicacion":"Incorrecta. La presión de la directora es un factor de riesgo (insuficiente apoyo organizacional, reintegro sin adaptaciones), no información que falta. La pauta pide obtener datos objetivos (registros, encuestas, entrevistas) para fundamentar la decisión, no someterse a la necesidad operativa de la organización."},{"id":"D","texto":"Si la trabajadora quiere denunciar formalmente el acoso bajo Ley 20.607, porque eso activaría la protección legal.","correcta":false,"explicacion":"Incorrecta. La denuncia formal es una vía posible, pero la pauta pide obtener información para la evaluación de riesgo (historial licencias, evaluación riesgos psicosociales, protocolos, Plan Seguridad) independientemente de si hay denuncia. El acoso puede indagarse en entrevistas confidenciales (2.2.4) sin exigir denuncia formal, que la trabajadora evita por miedo a represalias."}],"idea_clave":"Paso 4 laboral: información crítica = evaluación riesgos psicosociales (IST/SUSESO), historial licencias/ausentismo, denuncias acoso (Ley 20.607), protocolos, Plan Seguridad Laboral; fuentes: registros RR.HH., encuesta psicosocial, entrevistas confidenciales a trabajador/jefaturas/CPHS/comité paritario."},
+{"id":"LAB-003","area":"laboral","nivel":"avanzado","titulo":"Trabajador portuario con ideación activa, plan condicional y acceso a medios en faena","enunciado":"Varón 52 años, estibador portuario (turnos rotativos, nocturnos, 12 h), planta 15 años. Últimos 4 meses: ánimo depresivo, insomnio, irritabilidad, consumo alcohol nocturno (AUDIT 19). Conflicto familiar: separación en trámite, disputa custodia hija 14 años. Jefatura: \"cumple, pero está raro\". Compañeros: aislamiento progresivo, \"ya no comparte el café\". En examen ocupacional periódico (mutualidad): PHQ-9 18 (ítem 9 = 2). Refiere ideación suicida activa condicional: \"si pierdo la custodia de mi hija, me tiro al mar desde el muelle 3 en turno noche\". Niega haber ensayado ni preparado medios. C-SSRS tipo 3. Acceso directo a zona de muelle (altura, agua) en turno nocturno sin supervisión directa. Sin Plan de Seguridad Laboral. Prevencionista: \"no hay protocolo para esto\". Comité Paritario activo. Mutualidad: derivación COC agendada 4 semanas. COC: lista espera 6 semanas. No botiquines con fármacos en faena. Escalera muelle 3 sin barreras físicas.","pregunta":"Al graduar el nivel de riesgo según la pauta laboral, ¿qué nivel corresponde y qué decisiones operativas inmediatas se derivan, distinguiendo riesgo de la persona y riesgo psicosocial de la organización?","paso_pauta":6,"alternativas":[{"id":"A","texto":"Riesgo psicosocial organizacional: Alto (turnos rotativos nocturnos, consumo alcohol, separación, aislamiento). Riesgo persona: Moderado (ideación pasiva sin plan). Decisión: derivar a COC y esperar cita en 4-6 semanas, mantener funciones.","correcta":false,"explicacion":"Incorrecta. Subestima el riesgo de la persona: ideación activa condicional con método (lanzarse al mar), lugar (muelle 3), momento (turno noche) y acceso directo a medios letales en faena (altura, agua sin barreras) corresponde a Nivel 3-Alto o Nivel 4-Crítico según formulación 2.3 (ideación activa sin plan estructurado + estresores severos + acceso a medios letales). Mantener funciones expone al trabajador en zona de riesgo sin restricción de medios."},{"id":"B","texto":"Riesgo persona: Crítico/Inminente (ideación activa con plan condicional concreto: método + lugar + momento definidos, acceso directo a medios letales en faena muelle 3 turno noche, consumo riesgo, insight conservado pero estresor agudo custodia). Riesgo psicosocial organización: Alto (turnos nocturnos sin supervisión en zona riesgo, brecha asistencial 4-6 semanas, ausencia Plan Seguridad Laboral, prevencionista sin protocolo). Decisiones: restricción temporal funciones críticas (no turno noche muelle 3), reposo médico, Plan Seguridad Laboral co-construido con contactos 24/7 (*4141, mutual, COC, prevencionista), restricción acceso muelle (barreras/turnos acompañados), derivación prioritaria saltando lista espera.","correcta":true,"explicacion":"Correcta. El paso 6 distingue riesgo persona (si hay señales suicidas: derivación urgente y protección inmediata) de riesgo psicosocial organización (alto/medio/bajo). La formulación 2.3 Nivel 4: ideación activa con plan concreto y acceso a medios letales en faena/domicilio, estresor ocupacional agudo. Aquí: plan condicional concreto (método/lugar/momento), acceso directo a muelle 3 (altura/agua) en turno nocturno sin supervisión = medios letales en faena. Decisiones operativas: seguridad trabajador (restricción funciones críticas, reposo, Plan Seguridad Laboral, contactos 24/7), ajuste condiciones (barreras muelle, turnos acompañados), protocolo actuación, derivación prioritaria."},{"id":"C","texto":"Riesgo persona: Alto (ideación activa sin plan estructurado). Riesgo organización: Moderado. Decisión: elaborar Plan Seguridad Laboral en próxima semana, derivar a COC, mantener turnos diurnos solamente.","correcta":false,"explicacion":"Incorrecta. El plan condicional (\"si pierdo custodia me tiro al mar muelle 3 turno noche\") tiene método, lugar y momento definidos, no es \"sin plan estructurado\". El acceso a medios letales en faena (muelle 3, altura, agua, turno nocturno sin supervisión) eleva el riesgo a Crítico. Esperar una semana para el Plan Seguridad y mantener turnos (aunque diurnos) no restringe el acceso al método identificado ni aborda la brecha asistencial de 4-6 semanas."},{"id":"D","texto":"Riesgo persona: Moderado (ideación condicional, niega intención inmediata). Riesgo organización: Bajo (Comité Paritario activo, mutualidad deriva). Decisión: psicoeducación, control consumo alcohol, seguimiento en mutualidad mensual.","correcta":false,"explicacion":"Incorrecta. Minimiza gravemente: ideación activa con plan condicional concreto + acceso a medios letales en faena + consumo riesgo + estresor agudo (custodia) + brecha asistencial 6 semanas = riesgo Crítico. La pauta 2.5 advierte: minimizar ideación pasiva/condicional frente a estresores severos, confiar en negación verbal sin verificar acceso a medios letales en faena, omitir Plan Seguridad Laboral, autorizar reintegro sin adaptaciones. Psicoeducación y control mensual son insuficientes para riesgo Crítico."}],"idea_clave":"Paso 6 laboral: distinguir riesgo persona (señales suicidas → protección inmediata) de riesgo psicosocial organización; plan condicional con método/lugar/momento + acceso medios letales en faena = Crítico → restricción funciones críticas, reposo, Plan Seguridad Laboral, barreras físicas, derivación prioritaria."}
+]
+};
+
+// ===== AREA CONFIG =====
+const AREAS = {
+clinica:{name:"CLÍNICA",icon:"🏥",color:"#e94560",profImg:"pruebamic_v1_assets/clinica.jpg",desc:"Ámbito clínico: evaluación diagnóstica, riesgo suicida, plan de seguridad"},
+comunitaria:{name:"COMUNITARIA",icon:"🏘️",color:"#00bfa5",profImg:"pruebamic_v1_assets/comunitaria.jpg",desc:"Diagnóstico territorial: determinantes sociales, medios letales, postvención"},
+educacional:{name:"EDUCACIONAL",icon:"🏫",color:"#f9c74f",profImg:"pruebamic_v1_assets/educacional.jpg",desc:"Entorno escolar: ciberacoso, protocolo 24h, reintegro, confidencialidad"},
+laboral:{name:"LABORAL",icon:"🏭",color:"#6366f1",profImg:"pruebamic_v1_assets/laboral.jpg",desc:"Contexto laboral: burnout, precariedad, acoso, plan seguridad laboral"}
+};
+
+// ===== STATE =====
+let currentArea=null;
+let currentCase=null;
+let answered=false;
+
+// ===== DOM ELEMENTS =====
+const screens={start:document.getElementById('screenStart'),prof:document.getElementById('screenProf'),cases:document.getElementById('screenCases'),question:document.getElementById('screenQuestion')};
+const profGrid=document.getElementById('profGrid');
+const caseList=document.getElementById('caseList');
+const questionPanel=document.getElementById('questionPanel');
+const hud=document.getElementById('hud');
+
+// ===== UTIL =====
+function showScreen(id){Object.values(screens).forEach(s=>s.classList.remove('active'));screens[id].classList.add('active');}
+function escapeHtml(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function playBeep(freq=440,dur=80){try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator();const g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=freq;o.type='square';g.gain.setValueAtTime(.08,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+dur/1000);o.start();o.stop(ctx.currentTime+dur/1000);}catch(e){}}
+
+// ===== INIT =====
+document.getElementById('btnStart').addEventListener('click',()=>{playBeep(520);showScreen('prof');renderProfessors();});
+document.getElementById('btnBackProf').addEventListener('click',()=>{playBeep(330);showScreen('start');});
+document.getElementById('btnBackCases').addEventListener('click',()=>{playBeep(330);currentArea=null;showScreen('prof');});
+document.getElementById('btnBackQuestion').addEventListener('click',()=>{playBeep(330);currentCase=null;answered=false;showScreen('cases');});
+
+// ===== RENDER PROFESSORS =====
+function renderProfessors(){
+profGrid.innerHTML='';
+Object.entries(AREAS).forEach(([key,area])=>{
+const casosArea=GAME_DATA.casos.filter(c=>c.area===key);
+const card=document.createElement('div');
+card.className='prof-card';
+card.tabIndex=0;
+card.dataset.area=key;
+card.innerHTML=`
+<img class="prof-img" src="${area.profImg}" alt="${area.name}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+<div style="display:none;width:100%;aspect-ratio:1;background:linear-gradient(135deg,${area.color}22,${area.color}44);border:2px solid #0d0d1a;align-items:center;justify-content:center;font-size:48px">${area.icon}</div>
+<div class="prof-name">${area.name}</div>
+<div class="prof-area">${area.icon} ${casosArea.length} CASOS</div>
+<div class="prof-count">${area.desc}</div>
+`;
+card.addEventListener('click',()=>selectArea(key));
+card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')selectArea(key);});
+profGrid.appendChild(card);
+});
+}
+
+// ===== SELECT AREA =====
+function selectArea(areaKey){
+playBeep(660);
+currentArea=areaKey;
+document.querySelectorAll('.prof-card').forEach(c=>c.classList.toggle('selected',c.dataset.area===areaKey));
+setTimeout(()=>{showScreen('cases');renderCases();},150);
+}
+
+// ===== RENDER CASES =====
+function renderCases(){
+const area=AREAS[currentArea];
+const casos=GAME_DATA.casos.filter(c=>c.area===currentArea);
+document.getElementById('casesAreaTitle').textContent=`${area.icon} ${area.name}`;
+document.getElementById('casesAreaDesc').textContent=area.desc;
+caseList.innerHTML='';
+casos.forEach(caso=>{
+const card=document.createElement('div');
+card.className='case-card';
+card.tabIndex=0;
+card.dataset.id=caso.id;
+card.innerHTML=`
+<div class="case-header">
+<span class="case-id">${caso.id}</span>
+<span class="case-level ${caso.nivel}">${caso.nivel.toUpperCase()}</span>
+</div>
+<div class="case-title">${escapeHtml(caso.titulo)}</div>
+<div class="case-step">PASO ${caso.paso_pauta} • ${['DELIMITAR','FACTORES RIESGO','FACTORES PROTECTORES','INFO FALTANTE','FORMULACIÓN','NIVEL RIESGO','ARTICULACIÓN','LÍMITES ÉTICA'][caso.paso_pauta-1]}</div>
+`;
+card.addEventListener('click',()=>selectCase(caso.id));
+card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')selectCase(caso.id);});
+caseList.appendChild(card);
+});
+}
+
+// ===== SELECT CASE =====
+function selectCase(caseId){
+playBeep(780);
+currentCase=GAME_DATA.casos.find(c=>c.id===caseId);
+answered=false;
+showScreen('question');
+renderQuestion();
+updateHUD();
+hud.style.display='flex';
+}
+
+// ===== RENDER QUESTION =====
+function renderQuestion(){
+const c=currentCase;
+const area=AREAS[c.area];
+questionPanel.innerHTML=`
+<div class="q-header">
+<div>
+<span class="case-id">${c.id}</span>
+<span class="case-level ${c.nivel}" style="margin-left:8px">${c.nivel.toUpperCase()}</span>
+</div>
+<div style="color:var(--dim);font-size:11px">PASO ${c.paso_pauta}/8</div>
+</div>
+<div class="q-enunciado">${escapeHtml(c.enunciado)}</div>
+<div class="q-pregunta">${escapeHtml(c.pregunta)}</div>
+<div class="alt-grid" id="altGrid"></div>
+<div class="explicacion" id="explicacion"></div>
+<div class="idea-clave" id="ideaClave" style="display:none">
+<div class="idea-clave-title">💡 IDEA CLAVE</div>
+<div>${escapeHtml(c.idea_clave)}</div>
+</div>
+`;
+const grid=document.getElementById('altGrid');
+c.alternativas.forEach((alt,idx)=>{
+const btn=document.createElement('button');
+btn.className='alt-btn';
+btn.dataset.idx=idx;
+btn.innerHTML=`<span class="alt-letter">${alt.id}</span>${escapeHtml(alt.texto)}`;
+btn.addEventListener('click',()=>answerQuestion(idx));
+grid.appendChild(btn);
+});
+document.getElementById('qCaseTitle').textContent=`${area.icon} ${c.titulo}`;
+}
+
+// ===== ANSWER QUESTION =====
+function answerQuestion(idx){
+if(answered)return;
+answered=true;
+const c=currentCase;
+const alt=c.alternativas[idx];
+const buttons=document.querySelectorAll('.alt-btn');
+buttons.forEach((btn,i)=>{
+btn.disabled=true;
+if(i===idx){
+btn.classList.add(alt.correcta?'correct':'incorrect');
+}else if(c.alternativas[i].correcta){
+btn.classList.add('correct');
+}
+});
+const exp=document.getElementById('explicacion');
+exp.className='explicacion show';
+exp.innerHTML=`<div class="explicacion-title">${alt.correcta?'✓ CORRECTA':'✗ INCORRECTA'} — ${alt.id}</div>${escapeHtml(alt.explicacion)}`;
+document.getElementById('ideaClave').style.display='block';
+playBeep(alt.correcta?880:220,alt.correcta?120:300);
+}
+
+// ===== HUD =====
+function updateHUD(){
+if(!currentCase)return;
+document.getElementById('hudCase').textContent=currentCase.id;
+document.getElementById('hudArea').textContent=AREAS[currentArea].name;
+document.getElementById('hudStep').textContent=currentCase.paso_pauta;
+}
+
+// ===== KEYBOARD NAV =====
+document.addEventListener('keydown',e=>{
+if(e.key==='Escape'){
+if(screens.question.classList.contains('active')){document.getElementById('btnBackQuestion').click();}
+else if(screens.cases.classList.contains('active')){document.getElementById('btnBackCases').click();}
+else if(screens.prof.classList.contains('active')){document.getElementById('btnBackProf').click();}
+}
+});
+
+// ===== INIT CHECK IMAGES =====
+window.addEventListener('load',()=>{
+console.log('MIC-II Chibi Pixel Quest loaded');
+console.log('Areas:',Object.keys(AREAS));
+console.log('Total cases:',GAME_DATA.casos.length);
+});
+</script>
+</body>
+</html>

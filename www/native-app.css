@@ -1,0 +1,618 @@
+/* ==========================================================================
+   MIC-II • ARQUITECTURA VISUAL 100% NATIVA (ANDROID / iOS / TABLET)
+   Soporta Portrait (vertical), Landscape (horizontal) y Tablets sin scrollbars
+   ========================================================================== */
+
+:root {
+  --bg-canvas: #0b0e18;
+  --surface-1: #14192b;
+  --surface-2: #1c233b;
+  --surface-3: #242d4a;
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+/* 2. COMPORTAMIENTO NATIVO EN DISPOSITIVOS TÁCTILES (Móvil y Tablet Android/iOS) */
+@media (pointer: coarse), (max-width: 1024px) {
+/* 1. ELIMINACIÓN ABSOLUTA DE SCROLLBARS EN TODOS LOS MOTORES (WebView, Safari, Chrome) */
+html, body, *, *::before, *::after {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+  box-sizing: border-box;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+    background: var(--bg-canvas) !important;
+    color: var(--text-primary) !important;
+    -webkit-tap-highlight-color: transparent !important;
+    -webkit-touch-callout: none !important;
+    -webkit-user-select: none !important;
+    user-select: none !important;
+  }
+
+  /* Ocultar artefactos exclusivos de PC */
+  .scanlines,
+  .vignette,
+  .fullscreen-btn,
+  .kbd-hint {
+    display: none !important;
+  }
+
+  #game {
+    width: 100% !important;
+    height: 100dvh !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    position: relative !important;
+  }
+
+  /* Cada pantalla ocupa exactamente la ventana nativa del dispositivo */
+  .screen {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: var(--bg-canvas) !important;
+    overflow: hidden !important;
+  }
+
+  .screen.active {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  /* 3. BOTÓN FLOTANTE DE BITÁCORA -> PÍLDORA NATIVA EN TOP BAR */
+  .error-log-btn {
+    position: fixed !important;
+    top: calc(10px + var(--safe-top)) !important;
+    right: calc(12px + var(--safe-right)) !important;
+    bottom: auto !important;
+    left: auto !important;
+    height: 36px !important;
+    padding: 0 12px !important;
+    border-radius: 999px !important;
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border-strong) !important;
+    color: var(--text-primary) !important;
+    font-family: var(--font-ui) !important;
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.3px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
+    z-index: 950 !important;
+    transition: transform 0.1s ease !important;
+  }
+
+  .error-log-btn:active {
+    transform: scale(0.95) !important;
+  }
+
+  .error-log-btn.has-errors {
+    background: rgba(233, 69, 96, 0.25) !important;
+    border-color: #e94560 !important;
+    color: #fda4af !important;
+  }
+
+  /* ========================================================================
+     PANTALLA 1: INICIO (Home Screen estilo App Nativa)
+     ======================================================================== */
+  #screenStart.active {
+    justify-content: center !important;
+    align-items: center !important;
+    padding: calc(56px + var(--safe-top)) calc(20px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left)) !important;
+    overflow-y: auto !important;
+  }
+
+  #screenStart .start-box {
+    width: 100% !important;
+    max-width: 440px !important;
+    background: var(--surface-1) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 28px !important;
+    padding: 28px 22px !important;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5) !important;
+    text-align: center !important;
+  }
+
+  #screenStart h1 {
+    font-size: clamp(2rem, 8vw, 2.8rem) !important;
+    margin: 0 0 8px 0 !important;
+  }
+
+  #screenStart .subtitle {
+    font-family: var(--font-ui) !important;
+    font-size: 0.85rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 1px !important;
+    color: #38bdf8 !important;
+    margin-bottom: 6px !important;
+  }
+
+  #screenStart .tagline {
+    font-family: var(--font-ui) !important;
+    font-size: 0.8rem !important;
+    color: var(--text-secondary) !important;
+    margin-bottom: 22px !important;
+  }
+
+  .start-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    width: 100% !important;
+  }
+
+  .start-actions .pixel-btn {
+    width: 100% !important;
+    min-height: 54px !important;
+    border-radius: 16px !important;
+    font-family: var(--font-ui) !important;
+    font-size: 0.98rem !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.5px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 10px !important;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35) !important;
+    transition: transform 0.1s ease !important;
+  }
+
+  .start-actions .pixel-btn:active {
+    transform: scale(0.97) !important;
+  }
+
+  #statusMsg {
+    font-family: var(--font-ui) !important;
+    font-size: 0.8rem !important;
+    margin-top: 18px !important;
+  }
+
+  /* ========================================================================
+     TOP APP BAR NATIVA (Compartida por Selección, Juego y Estudio)
+     ======================================================================== */
+  .top-bar {
+    flex-shrink: 0 !important;
+    width: 100% !important;
+    background: var(--surface-1) !important;
+    border: none !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: calc(10px + var(--safe-top)) calc(128px + var(--safe-right)) 10px calc(14px + var(--safe-left)) !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    z-index: 50 !important;
+  }
+
+  .top-bar h2,
+  .top-bar h3 {
+    font-family: var(--font-ui) !important;
+    font-size: 0.95rem !important;
+    font-weight: 800 !important;
+    line-height: 1.25 !important;
+    margin: 0 !important;
+    color: var(--text-primary) !important;
+  }
+
+  .top-bar .bar-sub {
+    display: none !important;
+  }
+
+  .bar-title-group {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    min-width: 0 !important;
+  }
+
+  .case-id {
+    font-family: var(--font-ui) !important;
+    font-size: 0.72rem !important;
+    font-weight: 800 !important;
+    padding: 3px 8px !important;
+    border-radius: 8px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .hud-inline {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+
+  .hud-pill {
+    font-family: var(--font-ui) !important;
+    font-size: 0.74rem !important;
+    font-weight: 700 !important;
+    padding: 4px 10px !important;
+    border-radius: 999px !important;
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border-subtle) !important;
+    color: var(--text-primary) !important;
+  }
+
+  .top-bar .pixel-btn {
+    font-family: var(--font-ui) !important;
+    font-size: 0.74rem !important;
+    font-weight: 700 !important;
+    padding: 6px 12px !important;
+    border-radius: 10px !important;
+    min-height: 32px !important;
+  }
+
+  /* ========================================================================
+     PANTALLA 2: SELECCIÓN DE PROFESOR (Tarjetas Nativa List / Grid)
+     ======================================================================== */
+  .prof-grid {
+    flex: 1 !important;
+    overflow-y: auto !important;
+    padding: 14px calc(14px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(14px + var(--safe-left)) !important;
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+    align-content: start !important;
+  }
+
+  .prof-card {
+    display: grid !important;
+    grid-template-columns: 76px 1fr !important;
+    grid-template-rows: auto auto auto !important;
+    column-gap: 14px !important;
+    align-items: center !important;
+    text-align: left !important;
+    background: var(--surface-1) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 20px !important;
+    padding: 14px !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25) !important;
+    transition: transform 0.1s ease, background-color 0.15s ease !important;
+  }
+
+  .prof-card:active {
+    transform: scale(0.98) !important;
+    background: var(--surface-2) !important;
+  }
+
+  .prof-sprite-wrapper {
+    grid-row: 1 / 4 !important;
+    width: 76px !important;
+    height: 76px !important;
+    margin: 0 !important;
+    border-radius: 16px !important;
+  }
+
+  .prof-name {
+    font-family: var(--font-ui) !important;
+    font-size: 1rem !important;
+    font-weight: 800 !important;
+    margin: 0 0 2px 0 !important;
+  }
+
+  .prof-area {
+    font-family: var(--font-ui) !important;
+    font-size: 0.76rem !important;
+    font-weight: 700 !important;
+    margin: 0 0 4px 0 !important;
+  }
+
+  .prof-desc {
+    font-family: var(--font-ui) !important;
+    font-size: 0.8rem !important;
+    line-height: 1.35 !important;
+    color: var(--text-secondary) !important;
+    margin: 0 !important;
+  }
+
+  /* ========================================================================
+     PANTALLAS 3 Y 4: JUEGO Y ESTUDIO GUIADO (Split-View Nativo sin scroll externo)
+     ======================================================================== */
+  .battle-layout {
+    flex: 1 !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    padding: 10px calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left)) !important;
+    gap: 10px !important;
+  }
+
+  /* En Portrait (vertical): Profesor compacto tipo banner de diálogo RPG móvil */
+  .left-stage {
+    flex-shrink: 0 !important;
+    width: 100% !important;
+    height: 78px !important;
+    min-height: 78px !important;
+    max-height: 78px !important;
+    border-radius: 16px !important;
+    border: 1px solid var(--border-subtle) !important;
+    padding: 6px 12px !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 12px !important;
+    position: relative !important;
+    overflow: hidden !important;
+  }
+
+  .left-stage .sprite-stage {
+    width: 64px !important;
+    height: 64px !important;
+    min-width: 64px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .left-stage .npc-nameplate {
+    position: static !important;
+    transform: none !important;
+    flex: 1 !important;
+    min-width: 0 !important;
+    background: rgba(11, 14, 24, 0.82) !important;
+    backdrop-filter: blur(6px) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 12px !important;
+    padding: 6px 10px !important;
+    text-align: left !important;
+  }
+
+  .npc-plate-name {
+    font-family: var(--font-ui) !important;
+    font-size: 0.86rem !important;
+    font-weight: 800 !important;
+    margin-bottom: 2px !important;
+  }
+
+  .npc-plate-status {
+    font-family: var(--font-ui) !important;
+    font-size: 0.74rem !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  /* Área de lectura y respuestas con scroll interno suave y sin barra visible */
+  .right-stage {
+    flex: 1 !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    padding: 0 0 12px 0 !important;
+  }
+
+  .case-box,
+  .options-box {
+    background: var(--surface-1) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 20px !important;
+    padding: 16px !important;
+    margin: 0 !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+  }
+
+  .case-meta {
+    margin-bottom: 10px !important;
+  }
+
+  .case-level,
+  .case-area-tag {
+    font-family: var(--font-ui) !important;
+    font-size: 0.7rem !important;
+    font-weight: 800 !important;
+    border-radius: 8px !important;
+    padding: 3px 8px !important;
+  }
+
+  .q-enunciado {
+    font-family: var(--font-ui) !important;
+    font-size: 0.96rem !important;
+    line-height: 1.55 !important;
+    color: var(--text-primary) !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+  }
+
+  .q-pregunta {
+    font-family: var(--font-ui) !important;
+    font-size: 1rem !important;
+    font-weight: 800 !important;
+    line-height: 1.45 !important;
+    color: #fde047 !important;
+    margin-top: 12px !important;
+    padding-top: 10px !important;
+    border-top: 1px solid var(--border-subtle) !important;
+  }
+
+  /* Alternativas estilo tarjeta táctil Material Design */
+  .alt-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
+
+  .alt-btn {
+    width: 100% !important;
+    min-height: 54px !important;
+    padding: 12px 14px !important;
+    border-radius: 16px !important;
+    background: var(--surface-2) !important;
+    border: 1.5px solid var(--border-strong) !important;
+    color: var(--text-primary) !important;
+    font-family: var(--font-ui) !important;
+    font-size: 0.93rem !important;
+    font-weight: 500 !important;
+    line-height: 1.4 !important;
+    text-align: left !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 12px !important;
+    transition: transform 0.08s ease, background-color 0.15s ease, border-color 0.15s ease !important;
+  }
+
+  .alt-btn:active:not(:disabled) {
+    transform: scale(0.985) !important;
+    background: var(--surface-3) !important;
+  }
+
+  .alt-letter {
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    border-radius: 50% !important;
+    font-family: var(--font-ui) !important;
+    font-size: 0.8rem !important;
+    font-weight: 800 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .explicacion {
+    font-family: var(--font-ui) !important;
+    font-size: 0.93rem !important;
+    line-height: 1.55 !important;
+    border-radius: 16px !important;
+    padding: 14px !important;
+    margin-top: 12px !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+  }
+
+  .action-bar .pixel-btn,
+  .study-nav-bar .pixel-btn {
+    width: 100% !important;
+    min-height: 50px !important;
+    border-radius: 16px !important;
+    font-family: var(--font-ui) !important;
+    font-size: 0.92rem !important;
+    font-weight: 800 !important;
+  }
+
+  .study-card-title {
+    font-family: var(--font-ui) !important;
+    font-size: 1.1rem !important;
+    font-weight: 800 !important;
+    line-height: 1.35 !important;
+  }
+
+  .study-footer-hint {
+    font-family: var(--font-ui) !important;
+    font-size: 0.76rem !important;
+  }
+
+  /* Modal Bitácora estilo Bottom Sheet Nativo */
+  .bitacora-modal {
+    padding: 0 !important;
+    align-items: flex-end !important;
+  }
+
+  .bitacora-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 92dvh !important;
+    max-height: 92dvh !important;
+    border-radius: 24px 24px 0 0 !important;
+    border: none !important;
+    border-top: 1px solid var(--border-strong) !important;
+    padding-bottom: var(--safe-bottom) !important;
+    font-family: var(--font-ui) !important;
+  }
+}
+
+/* ==========================================================================
+   MODO LANDSCAPE (CELULAR DE LADO) Y TABLETS (>= 700px o en horizontal)
+   ========================================================================== */
+@media ((pointer: coarse) and (orientation: landscape)), (min-width: 768px) and (max-width: 1280px) {
+  .prof-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 14px !important;
+  }
+
+  /* En horizontal o tablet, vuelve el Split-Screen Master-Detail real */
+  .battle-layout {
+    flex-direction: row !important;
+    align-items: stretch !important;
+    gap: 14px !important;
+    padding: 12px calc(16px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(16px + var(--safe-left)) !important;
+  }
+
+  .left-stage {
+    width: 34% !important;
+    max-width: 320px !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    padding: 12px !important;
+  }
+
+  .left-stage .sprite-stage {
+    width: 100% !important;
+    flex: 1 !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+
+  .left-stage .npc-nameplate {
+    width: 100% !important;
+    flex: 0 0 auto !important;
+    text-align: center !important;
+  }
+
+  .right-stage {
+    flex: 1 !important;
+    height: 100% !important;
+    overflow-y: auto !important;
+    padding-right: 2px !important;
+  }
+
+  /* En tablet/landscape las alternativas pueden ir en 2 columnas si hay espacio */
+  @media (min-width: 900px) {
+    .alt-grid {
+      display: grid !important;
+      grid-template-columns: repeat(2, 1fr) !important;
+      gap: 10px !important;
+    }
+  }
+}
