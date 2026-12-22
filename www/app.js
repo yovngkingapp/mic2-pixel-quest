@@ -1,3 +1,4 @@
+import { initNativeBackNavigation } from './js/native_back.js';
 // app.js — MIC-II Chibi Pixel Quest (motor completo + Modo Estudio Guiado + Bitácora Persistente + Modo ¿Qué es?)
 // Módulo ES limpio. Servidor local: http://localhost:3000/
 
@@ -2789,3 +2790,5 @@ if (document.readyState === 'loading') {
 } else {
   init();
 }
+initNativeBackNavigation();
+
