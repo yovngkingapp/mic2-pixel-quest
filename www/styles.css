@@ -2395,3 +2395,232 @@ body.is-native-android .glossary-view {
   padding-top: calc(1rem + env(safe-area-inset-top, 0px));
   padding-bottom: calc(3rem + env(safe-area-inset-bottom, 0px));
 }
+/* =========================================================
+   FIX VERTICAL MÓVIL / APK: Evita que el profesor corte o
+   invada el texto de las tarjetas en pantallas portrait
+   ========================================================= */
+@media (max-width: 768px), (orientation: portrait) and (max-width: 900px) {
+  #game {
+    padding: 8px;
+    align-items: stretch;
+  }
+
+  .battle-layout {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 16px);
+  }
+
+  /* Franja superior del profesor: altura contenida y sin desborde sobre las tarjetas */
+  .left-stage {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 148px;
+    max-height: 175px;
+    padding: 10px 14px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-right: none;
+    border-bottom: 4px solid var(--border-dark);
+    overflow: hidden;
+    position: relative;
+    z-index: 1;
+  }
+
+  .sprite-stage {
+    flex: 0 0 124px;
+    width: 124px;
+    height: 132px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .npc-sprite-hero {
+    width: 112px;
+    height: 124px;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  .npc-nameplate {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+    padding: 10px 12px;
+    text-align: left;
+  }
+
+  .npc-plate-name {
+    font-size: 9px;
+    margin-bottom: 4px;
+  }
+
+  .npc-plate-status {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  /* Columna derecha: siempre por encima del escenario y con flujo limpio */
+  .right-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    position: relative;
+    z-index: 2;
+  }
+
+  .case-box {
+    padding: 14px 14px 16px;
+  }
+
+  .case-meta {
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .case-area-tag {
+    margin-left: 0;
+    width: 100%;
+    font-size: 11px;
+  }
+
+  .q-enunciado {
+    font-size: 14px;
+    line-height: 1.55;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+
+  .q-pregunta {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .options-box {
+    padding: 14px 14px calc(22px + env(safe-area-inset-bottom, 0px));
+    gap: 12px;
+  }
+
+  .alt-btn {
+    font-size: 13.5px;
+    padding: 12px 14px;
+  }
+}
+
+/* =========================================================
+   FIX VERTICAL MÓVIL / APK: Profe libre sin tapar tarjetas
+   ========================================================= */
+@media (max-width: 768px), (orientation: portrait) and (max-width: 900px) {
+  #game {
+    padding: 8px;
+    align-items: stretch;
+  }
+
+  .battle-layout {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 16px);
+  }
+
+  .left-stage {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 152px;
+    padding: 12px 14px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-right: none;
+    border-bottom: 4px solid var(--border-dark);
+    position: relative;
+    z-index: 1;
+  }
+
+  .sprite-stage {
+    flex: 0 0 120px;
+    width: 120px;
+    height: 130px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .npc-sprite-hero {
+    width: 112px;
+    height: 124px;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  .npc-nameplate {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+    padding: 10px 12px;
+    text-align: left;
+  }
+
+  .npc-plate-name {
+    font-size: 9px;
+    margin-bottom: 4px;
+  }
+
+  .npc-plate-status {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  /* Capa superior sólida: el texto nunca queda debajo ni cortado */
+  .right-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    background: var(--bg-panel);
+    position: relative;
+    z-index: 10;
+  }
+
+  .case-box {
+    padding: 14px 14px 16px;
+  }
+
+  .case-meta {
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .case-area-tag {
+    margin-left: 0;
+    width: 100%;
+    font-size: 11px;
+  }
+
+  .q-enunciado {
+    font-size: 14px;
+    line-height: 1.55;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+
+  .q-pregunta {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .options-box {
+    padding: 14px 14px calc(22px + env(safe-area-inset-bottom, 0px));
+    gap: 12px;
+  }
+
+  .alt-btn {
+    font-size: 13.5px;
+    padding: 12px 14px;
+  }
+}
